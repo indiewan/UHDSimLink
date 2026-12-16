@@ -2557,7 +2557,7 @@ function startLanding() {
    ===================================================================== */
 const S = {
   cur: { ...DEFAULT_V }, trends: {}, rhythm: 'sinus', ectopics: 'none',
-  waves: { pleth: true, abp: false, co2: true }, art: { leads: false, probe: false, cpr: false },
+  show: { ecg: true, spo2: true, nbp: true, abp: false, rr: true, co2: false, temp: true }, art: { leads: false, probe: false, cpr: false },
   nibp: { sys: null, dia: null, time: null, measuring: false, mStart: 0, cycle: 0, lastStart: 0, failed: false },
   alarmsOn: true, silencedUntil: 0, limits: JSON.parse(JSON.stringify(DEFAULT_LIMITS)), sound: false,
   ctrlSeen: 0
@@ -2577,7 +2577,7 @@ function applyCmd(c) {
     if (c.s.ectopics) S.ectopics = c.s.ectopics;
   } else if (c.c === 'rhythm') setRhythm(c.v);
   else if (c.c === 'ectopics') S.ectopics = c.v;
-  else if (c.c === 'wave' && c.w in S.waves) { S.waves[c.w] = !!c.on; layoutMonitor(); }
+  else if (c.c === 'wave' && c.w in S.show) { S.show[c.w] = !!c.on; layoutMonitor(); }
   else if (c.c === 'artefact' && c.a in S.art) S.art[c.a] = !!c.on;
   else if (c.c === 'nibp') startNibp();
   else if (c.c === 'nibpcycle') { S.nibp.cycle = clamp(c.v, 0, 60); S.nibp.lastStart = Date.now(); }
@@ -2702,6 +2702,7 @@ function capShape(ph) {
   if (ph < 0.95) return 0.92 + 0.08 * (ph - 0.52) / 0.43;
   return 1 - smooth((ph - 0.95) / 0.05);
 }
+function respVal() { if (S.cur.rr < 1) return 0.5; const ph = E.breath % 1; return ph < 0.4 ? smooth(ph / 0.4) : 1 - smooth((ph - 0.4) / 0.6); }
 function co2Val() { return S.cur.rr < 1 ? 0 : S.cur.etco2 * capShape(E.breath % 1); }
 
 /* ----- display helpers ----- */
@@ -2716,10 +2717,11 @@ function shown() {
 function activeAlarms() {
   const a = [], L = S.limits, c = S.cur, r = S.rhythm, d = shown(), flag = {};
   const add = (p, t, param) => { a.push({ p, t }); if (param) flag[param] = true; };
-  if (S.art.leads) add(1, 'LEADS OFF');
-  if (S.art.probe) add(1, 'SpO₂ NO SIGNAL');
-  else if (!d.perf) add(1, 'SpO₂ NON-PULSATILE');
-  if (!S.art.leads) {
+  const sh = S.show;
+  if (sh.ecg && S.art.leads) add(1, 'LEADS OFF');
+  if (sh.spo2 && S.art.probe) add(1, 'SpO₂ NO SIGNAL');
+  else if (sh.spo2 && !d.perf) add(1, 'SpO₂ NON-PULSATILE');
+  if (sh.ecg && !S.art.leads) {
     if (r === 'vf') add(3, 'VFIB/VTACH', 'hr');
     else if (r === 'vt' || r === 'vtpulse') add(3, 'VTACH', 'hr');
     else if (r === 'asystole') add(3, 'ASYSTOLE', 'hr');
@@ -2730,29 +2732,33 @@ function activeAlarms() {
       else if (d.hr < L.hr[0]) add(2, 'HR ' + d.hr + ' < ' + L.hr[0], 'hr');
     }
   }
-  if (d.spo2 != null) {
+  if (sh.spo2 && d.spo2 != null) {
     if (d.spo2 < 80) add(3, 'DESAT ' + d.spo2, 'spo2');
     else if (d.spo2 < L.spo2[0]) add(2, 'SpO₂ ' + d.spo2 + ' < ' + L.spo2[0], 'spo2');
   }
-  if (S.waves.abp && d.perf) {
+  if (sh.abp && d.perf) {
     const s = Math.round(c.abpSys);
     if (s > L.abpSys[1]) add(2, 'ABPs ' + s + ' > ' + L.abpSys[1], 'abp');
     else if (s < L.abpSys[0]) add(2, 'ABPs ' + s + ' < ' + L.abpSys[0], 'abp');
   }
-  if (S.nibp.failed) add(1, 'NBP MEASURE FAILED');
+  if (!sh.nbp) {}
+  else if (S.nibp.failed) add(1, 'NBP MEASURE FAILED');
   else if (S.nibp.sys != null && Date.now() - S.nibp.time < 600000) {
     if (S.nibp.sys > L.nibpSys[1]) add(2, 'NBPs ' + S.nibp.sys + ' > ' + L.nibpSys[1], 'nbp');
     else if (S.nibp.sys < L.nibpSys[0]) add(2, 'NBPs ' + S.nibp.sys + ' < ' + L.nibpSys[0], 'nbp');
   }
-  if (S.waves.co2) {
+  if (sh.co2 || sh.rr) {
+    const rr = Math.round(c.rr), rl = sh.co2 ? 'awRR ' : 'RR ', rk = sh.co2 ? 'co2' : 'rr';
+    if (rr === 0 && d.perf) add(3, 'APNOEA', rk);
+    else if (rr > 0 && rr > L.rr[1]) add(2, rl + rr + ' > ' + L.rr[1], rk);
+    else if (rr > 0 && rr < L.rr[0]) add(2, rl + rr + ' < ' + L.rr[0], rk);
+  }
+  if (sh.co2) {
     const rr = Math.round(c.rr);
-    if (rr === 0 && d.perf) add(3, 'APNOEA', 'co2');
-    else if (rr > 0 && rr > L.rr[1]) add(2, 'awRR ' + rr + ' > ' + L.rr[1], 'co2');
-    else if (rr > 0 && rr < L.rr[0]) add(2, 'awRR ' + rr + ' < ' + L.rr[0], 'co2');
     if (rr > 0 && c.etco2 > L.etco2[1]) add(2, 'etCO₂ ' + fmt('etco2', c.etco2) + ' > ' + L.etco2[1], 'co2');
     else if (rr > 0 && c.etco2 < L.etco2[0]) add(2, 'etCO₂ ' + fmt('etco2', c.etco2) + ' < ' + L.etco2[0], 'co2');
   }
-  if (c.temp > L.temp[1] || c.temp < L.temp[0]) add(2, 'Temp ' + fmt('temp', c.temp), 'temp');
+  if (sh.temp && (c.temp > L.temp[1] || c.temp < L.temp[0])) add(2, 'Temp ' + fmt('temp', c.temp), 'temp');
   a.sort((x, y) => y.p - x.p);
   return { list: a, flag };
 }
@@ -2791,6 +2797,7 @@ function startMonitor(code) {
       <span class="bed">SIM BED</span>
       <div class="alarmbar" id="alarmBar" title="Tap to pause alarm sounds for 2 minutes"></div>
       <span class="silence" id="silence"></span>
+      <span class="mut small" style="letter-spacing:.1em;white-space:nowrap">SIMULATION</span>
       <span class="clock" id="clock"></span>
       <button class="join" id="joinBtn"><span class="dot warn" id="relayDot"></span>Join · ${code}</button>
     </div>
@@ -2832,45 +2839,54 @@ function snapshot() {
   const now = performance.now(), tr = {};
   for (const p in S.trends) { const t = S.trends[p]; tr[p] = { to: t.to, left: Math.max(0, Math.round((t.dur - (now - t.start)) / 1000)) }; }
   const cur = {}; for (const p in S.cur) cur[p] = +Number(S.cur[p]).toFixed(PARAMS[p].dec);
-  return { cur, trends: tr, rhythm: S.rhythm, ectopics: S.ectopics, waves: S.waves, art: S.art, nibp: { sys: S.nibp.sys, dia: S.nibp.dia, measuring: S.nibp.measuring, cycle: S.nibp.cycle }, alarmsOn: S.alarmsOn, limits: S.limits };
+  return { cur, trends: tr, rhythm: S.rhythm, ectopics: S.ectopics, show: S.show, art: S.art, nibp: { sys: S.nibp.sys, dia: S.nibp.dia, measuring: S.nibp.measuring, cycle: S.nibp.cycle }, alarmsOn: S.alarmsOn, limits: S.limits };
 }
 function sendState() { if (relay) relay.send({ type: 'state', ...snapshot() }); }
 let ssTimer = null;
 function sendStateSoon() { if (ssTimer) return; ssTimer = setTimeout(() => { ssTimer = null; sendState(); }, 800); }
 
 function layoutMonitor() {
-  lanes = [{ id: 'ecg', label: 'II', unit: 'x1', color: '#3ef07c', min: -0.55, max: 1.25 }];
-  if (S.waves.pleth) lanes.push({ id: 'pleth', label: 'Pleth', unit: '', color: '#31d8ff', min: -0.05, max: 1.25 });
-  if (S.waves.abp) lanes.push({ id: 'abp', label: 'ABP', unit: '0–160 mmHg', color: '#ff4b4b', min: 0, max: 165 });
-  if (S.waves.co2) lanes.push({ id: 'co2', label: 'CO₂', unit: '0–8 kPa', color: '#ffe14d', min: -0.2, max: 8.5 });
+  const sh = S.show; lanes = [];
+  if (sh.ecg) lanes.push({ id: 'ecg', label: 'II', unit: 'x1', color: '#3ef07c', min: -0.55, max: 1.25 });
+  if (sh.spo2) lanes.push({ id: 'pleth', label: 'Pleth', unit: '', color: '#31d8ff', min: -0.05, max: 1.25 });
+  if (sh.abp) lanes.push({ id: 'abp', label: 'ABP', unit: '0–160 mmHg', color: '#ff4b4b', min: 0, max: 165 });
+  if (sh.co2) lanes.push({ id: 'co2', label: 'CO₂', unit: '0–8 kPa', color: '#ffe14d', min: -0.2, max: 8.5 });
+  if (sh.rr) lanes.push({ id: 'resp', label: 'Resp', unit: '', color: '#ffe14d', min: -0.15, max: 1.3 });
   const dpr = window.devicePixelRatio || 1;
   W = cv.clientWidth; H = cv.clientHeight;
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
   x = 0; prev = {};
   $$('.lanelab', $('#waves')).forEach(e => e.remove());
-  const lh = H / lanes.length;
+  const lh = H / Math.max(1, lanes.length);
   lanes.forEach((l, i) => {
     l.top = i * lh; l.h = lh;
     const d = document.createElement('div'); d.className = 'lanelab'; d.style.top = (l.top + 4) + 'px'; d.style.color = l.color;
     d.innerHTML = `${l.label}<span>${l.unit}</span>`; $('#waves').appendChild(d);
   });
   // numerics
-  let nums = `<div class="nb c-ecg" id="nb-hr"><div class="lab"><span>HR</span><span class="lim" id="lim-hr"></span></div><div class="val big" id="v-hr"></div><div class="sub" id="v-rhythm"></div></div>
-    <div class="nb c-spo2" id="nb-spo2"><div class="lab"><span>SpO₂</span><span class="lim" id="lim-spo2"></span></div><div class="val big" id="v-spo2"></div><div class="sub" id="v-pulse"></div></div>`;
-  if (S.waves.abp) nums += `<div class="nb c-abp" id="nb-abp"><div class="lab"><span>ABP</span><span class="lim" id="lim-abp"></span></div><div class="val" id="v-abp"></div><div class="sub" id="v-abpm"></div></div>`;
-  if (S.waves.co2) nums += `<div class="nb c-co2" id="nb-co2"><div class="lab"><span>etCO₂ <span class="small">kPa</span></span><span class="lim" id="lim-co2"></span></div><div class="val" id="v-co2"></div><div class="sub" id="v-awrr"></div></div>`;
+  let nums = '';
+  if (sh.ecg) nums += `<div class="nb c-ecg" id="nb-hr"><div class="lab"><span>HR</span><span class="lim" id="lim-hr"></span></div><div class="val big" id="v-hr"></div><div class="sub" id="v-rhythm"></div></div>`;
+  if (sh.spo2) nums += `<div class="nb c-spo2" id="nb-spo2"><div class="lab"><span>SpO₂</span><span class="lim" id="lim-spo2"></span></div><div class="val big" id="v-spo2"></div><div class="sub" id="v-pulse"></div></div>`;
+  if (sh.abp) nums += `<div class="nb c-abp" id="nb-abp"><div class="lab"><span>ABP</span><span class="lim" id="lim-abp"></span></div><div class="val" id="v-abp"></div><div class="sub" id="v-abpm"></div></div>`;
+  if (sh.co2) nums += `<div class="nb c-co2" id="nb-co2"><div class="lab"><span>etCO₂ <span class="small">kPa</span></span><span class="lim" id="lim-co2"></span></div><div class="val" id="v-co2"></div><div class="sub" id="v-awrr"></div></div>`;
+  if (sh.rr) nums += `<div class="nb c-co2" id="nb-rr"><div class="lab"><span>RR <span class="small">rpm</span></span><span class="lim" id="lim-rr"></span></div><div class="val" id="v-rr"></div></div>`;
   $('#nums').innerHTML = nums;
-  $('#foot').innerHTML = `<div class="nb c-nbp" id="nb-nbp"><div class="lab"><span>NBP <span class="small">mmHg</span></span><span class="lim" id="lim-nbp"></span></div><div class="val" id="v-nbp"></div><div class="sub" id="v-nbpt"></div></div>
-    <div class="nb c-co2" id="nb-rr" style="${S.waves.co2 ? 'opacity:.25' : ''}"><div class="lab"><span>RR <span class="small">rpm</span></span></div><div class="val" id="v-rr"></div></div>
-    <div class="nb c-temp" id="nb-temp"><div class="lab"><span>Temp <span class="small">°C</span></span><span class="lim" id="lim-temp"></span></div><div class="val" id="v-temp"></div><span class="simtag">SIMULATION · NOT A MEDICAL DEVICE</span></div>`;
+  $('#nums').style.display = nums ? '' : 'none';
+  let foot = '';
+  if (sh.nbp) foot += `<div class="nb c-nbp" id="nb-nbp"><div class="lab"><span>NBP <span class="small">mmHg</span></span><span class="lim" id="lim-nbp"></span></div><div class="val" id="v-nbp"></div><div class="sub" id="v-nbpt"></div></div>`;
+  if (sh.temp) foot += `<div class="nb c-temp" id="nb-temp"><div class="lab"><span>Temp <span class="small">°C</span></span><span class="lim" id="lim-temp"></span></div><div class="val" id="v-temp"></div></div>`;
+  $('#foot').innerHTML = foot;
+  $('#foot').style.gridTemplateColumns = sh.nbp && sh.temp ? '2fr 1fr' : '1fr';
+  $('#foot').style.display = foot ? '' : 'none';
+  $('.pm').style.gridTemplateRows = foot ? '42px 1fr 22%' : '42px 1fr';
   updateLimitLabels(); uiTick();
 }
 function updateLimitLabels() {
   const L = S.limits, set = (id, t) => { const e = $('#' + id); if (e) e.innerHTML = t; };
   set('lim-hr', L.hr[1] + '<br>' + L.hr[0]); set('lim-spo2', L.spo2[1] + '<br>' + L.spo2[0]);
   set('lim-abp', L.abpSys[1] + '<br>' + L.abpSys[0]); set('lim-co2', L.etco2[1] + '<br>' + L.etco2[0]);
-  set('lim-nbp', L.nibpSys[1] + '<br>' + L.nibpSys[0]); set('lim-temp', L.temp[1] + '<br>' + L.temp[0]);
+  set('lim-nbp', L.nibpSys[1] + '<br>' + L.nibpSys[0]); set('lim-rr', L.rr[1] + '<br>' + L.rr[0]); set('lim-temp', L.temp[1] + '<br>' + L.temp[0]);
 }
 function uiTick() {
   if (!$('#v-hr')) return;
@@ -2879,12 +2895,12 @@ function uiTick() {
   set('v-rhythm', (RHYTHMS.find(r => r[0] === S.rhythm) || [, ''])[1] + (S.art.cpr ? ' · CPR' : ''));
   set('v-spo2', d.spo2 == null ? '-?-' : d.spo2);
   set('v-pulse', 'Pulse ' + (d.pulse == null ? '-?-' : d.pulse));
-  if (S.waves.abp) {
+  if (S.show.abp) {
     const s = Math.round(c.abpSys), di = Math.round(c.abpDia);
     if (d.perf) { set('v-abp', s + '/' + di); set('v-abpm', '(' + Math.round(di + (s - di) / 3) + ')'); }
     else { const cs = S.art.cpr ? di + 55 : s; set('v-abp', Math.round(cs) + '/' + di); set('v-abpm', ''); }
   }
-  if (S.waves.co2) { set('v-co2', fmt('etco2', c.rr < 1 ? 0 : c.etco2)); set('v-awrr', 'awRR ' + Math.round(c.rr)); }
+  if (S.show.co2) { set('v-co2', fmt('etco2', c.rr < 1 ? 0 : c.etco2)); set('v-awrr', 'awRR ' + Math.round(c.rr)); }
   set('v-rr', Math.round(c.rr));
   set('v-temp', fmt('temp', c.temp));
   const cuff = tickNibp();
@@ -2901,7 +2917,7 @@ function uiTick() {
   const bar = S.alarmsOn ? al.list.slice(0, 2).map(a => `<div class="alarm p${a.p} ${a.p === 3 && !muted ? 'blink' : ''}">${a.p === 3 ? '*** ' : a.p === 2 ? '** ' : ''}${esc(a.t)}</div>`).join('') : '<div class="alarm p1">ALARMS OFF</div>';
   set('alarmBar', bar);
   set('silence', muted ? '🔕 Alarms paused ' + Math.ceil((S.silencedUntil - Date.now()) / 1000) + 's' : '');
-  ['hr', 'spo2', 'abp', 'co2', 'nbp', 'temp'].forEach(k => { const e = $('#nb-' + k); if (e) e.classList.toggle('alarm-on', S.alarmsOn && !!al.flag[k]); });
+  ['hr', 'spo2', 'abp', 'co2', 'rr', 'nbp', 'temp'].forEach(k => { const e = $('#nb-' + k); if (e) e.classList.toggle('alarm-on', S.alarmsOn && !!al.flag[k]); });
   alarmSound(al.list.length ? al.list[0].p : 0);
 }
 
@@ -2924,7 +2940,7 @@ function frame(now) {
     if (x >= W) { x = 0; prev = {}; }
     ctx.fillStyle = '#000'; ctx.fillRect(x + 1, 0, 16, H);
     for (const l of lanes) {
-      const v = l.id === 'ecg' ? ecgVal(E.T) : l.id === 'pleth' ? plethVal(E.T) : l.id === 'abp' ? abpVal(E.T) : co2Val();
+      const v = l.id === 'ecg' ? ecgVal(E.T) : l.id === 'pleth' ? plethVal(E.T) : l.id === 'abp' ? abpVal(E.T) : l.id === 'resp' ? respVal() : co2Val();
       const y = l.top + l.h * 0.12 + l.h * 0.8 * (1 - (v - l.min) / (l.max - l.min));
       const pv = prev[l.id];
       if (pv) { ctx.strokeStyle = l.color; ctx.beginPath(); ctx.moveTo(pv[0], pv[1]); ctx.lineTo(x, y); ctx.stroke(); }
@@ -2936,7 +2952,7 @@ function frame(now) {
   if (lb && lb !== lastBeatSeen) {
     lastBeatSeen = lb;
     const d = shown();
-    if (S.sound && d.hr != null && !S.art.leads && S.rhythm !== 'asystole') tone(d.spo2 != null ? 300 + (d.spo2 - 50) * 10 : 520, 0, 0.08, 0.15);
+    if (S.sound && ((S.show.ecg && d.hr != null && !S.art.leads && S.rhythm !== 'asystole') || (!S.show.ecg && S.show.spo2 && d.spo2 != null && lb.perf))) tone(d.spo2 != null ? 300 + (d.spo2 - 50) * 10 : 520, 0, 0.08, 0.15);
   }
   requestAnimationFrame(frame);
 }
@@ -2945,7 +2961,7 @@ function frame(now) {
    PHONE CONTROLLER
    ===================================================================== */
 const C = {
-  v: { ...DEFAULT_V }, rhythm: 'sinus', ectopics: 'none', waves: { pleth: true, abp: false, co2: true },
+  v: { ...DEFAULT_V }, rhythm: 'sinus', ectopics: 'none', show: { ecg: true, spo2: true, nbp: true, abp: false, rr: true, co2: false, temp: true },
   art: { leads: false, probe: false, cpr: false }, nibpCycle: 0, alarmsOn: true, limits: JSON.parse(JSON.stringify(DEFAULT_LIMITS)),
   trans: 0, tab: 'vitals', live: null, monSeen: 0, touched: false, code: ''
 };
@@ -2981,7 +2997,7 @@ function startController(code) {
     if (m.type !== 'state') return;
     C.monSeen = Date.now(); C.live = m;
     if (!C.touched) {
-      Object.assign(C.v, m.cur); C.rhythm = m.rhythm; C.ectopics = m.ectopics; C.waves = { ...m.waves }; C.art = { ...m.art };
+      Object.assign(C.v, m.cur); C.rhythm = m.rhythm; C.ectopics = m.ectopics; C.show = { ...m.show }; C.art = { ...m.art };
       C.nibpCycle = m.nibp.cycle; C.alarmsOn = m.alarmsOn; C.limits = JSON.parse(JSON.stringify(m.limits));
       for (const p in m.trends) C.v[p] = m.trends[p].to;
     }
@@ -2996,11 +3012,13 @@ function renderPill() {
   const ok = Date.now() - C.monSeen < relay.hb * 2.5 + 6000, e = $('#monPill');
   if (e) e.innerHTML = !relay.up ? '<span class="dot bad"></span>No connection' : ok ? '<span class="dot ok"></span>Monitor connected' : '<span class="dot warn"></span>Finding monitor…';
 }
+const SHOWKEY = { hr: 'ecg', spo2: 'spo2', nibpSys: 'nbp', nibpDia: 'nbp', abpSys: 'abp', abpDia: 'abp', etco2: 'co2', temp: 'temp' };
+const isShown = p => p === 'rr' ? (C.show.rr || C.show.co2) : C.show[SHOWKEY[p]];
 function liveOf(p) { return C.live && C.live.cur && C.live.cur[p] != null ? fmt(p, C.live.cur[p]) : '–'; }
 function vcard(p, color) {
   const P = PARAMS[p], [s, b] = P.steps;
   return `<div class="vcard" style="--c:${color}">
-    <div class="vhead"><span>${P.label}</span><span class="live">monitor ${liveOf(p)}</span></div>
+    <div class="vhead"><span>${P.label}</span><span class="live">${isShown(p) ? 'monitor ' + liveOf(p) : 'hidden on monitor'}</span></div>
     <button class="vval" data-edit="${p}">${fmt(p, C.v[p])}<small>${P.unit}</small></button>
     <div class="vsteps"><button data-step="${p}:${-b}">−${b}</button><button data-step="${p}:${-s}">−${s}</button><button data-step="${p}:${s}">+${s}</button><button data-step="${p}:${b}">+${b}</button></div>
   </div>`;
@@ -3016,8 +3034,8 @@ function bpcard(kind) {
     ? `<div class="grid2"><button class="primary" data-act="nibp">Take NIBP now</button>
        <select data-sel="nibpCycle">${[[0, 'Auto: off'], [1, 'Auto: every 1 min'], [3, 'Every 3 min'], [5, 'Every 5 min'], [15, 'Every 15 min']].map(([v, t]) => `<option value="${v}" ${C.nibpCycle == v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
        <div class="mut small">Patient's actual BP. It shows on the monitor at the next cuff reading.</div>`
-    : `<div class="mut small">${C.waves.abp ? 'Arterial line is showing.' : 'Turn on ABP in the Monitor tab to show it.'}</div>`;
-  return `<div class="vcard wide" style="--c:${color}"><div class="vhead"><span>${kind === 'nibp' ? 'NIBP (cuff)' : 'Arterial line (ABP)'}</span><span class="live">${live}</span></div>${row(sp, 'Sys')}${row(dp, 'Dia')}${extra}</div>`;
+    : `<div class="mut small">${C.show.abp ? 'Arterial line is showing.' : 'Turn on the arterial line in the Monitor tab to show it.'}</div>`;
+  return `<div class="vcard wide" style="--c:${color}"><div class="vhead"><span>${kind === 'nibp' ? 'NIBP (cuff)' : 'Arterial line (ABP)'}</span><span class="live">${isShown(sp) ? live : 'hidden on monitor'}</span></div>${row(sp, 'Sys')}${row(dp, 'Dia')}${extra}</div>`;
 }
 function renderCtrl(fromLive) {
   $$('#transSeg button').forEach(b => b.classList.toggle('on', +b.dataset.trans === C.trans));
@@ -3043,7 +3061,7 @@ function renderCtrl(fromLive) {
       <div class="section"><h3>Quick rate</h3><div class="seg">${[30, 45, 60, 80, 100, 130, 160, 190].map(v => `<button data-quickhr="${v}">${v}</button>`).join('')}</div></div>`;
   } else if (C.tab === 'monitor') {
     const tg = (k, t, on, attr) => `<button ${attr}="${k}" class="${on ? 'on' : ''}">${on ? '✓ ' : ''}${t}</button>`;
-    h = `<div class="section"><h3>Waveforms shown</h3><div class="seg">${tg('pleth', 'Pleth', C.waves.pleth, 'data-wave')}${tg('abp', 'ABP', C.waves.abp, 'data-wave')}${tg('co2', 'CO₂', C.waves.co2, 'data-wave')}</div></div>
+    h = `<div class="section"><h3>Shown on the monitor</h3><div class="mut small">Turn off anything the patient isn't connected to. Hidden items don't alarm.</div><div class="rgrid">${[['ecg', 'ECG + HR'], ['spo2', 'SpO₂ + pleth'], ['nbp', 'NIBP (cuff)'], ['rr', 'Resp + RR'], ['temp', 'Temp'], ['co2', 'EtCO₂ + capnography'], ['abp', 'Arterial line']].map(([k, t]) => tg(k, t, C.show[k], 'data-wave')).join('')}</div></div>
       <div style="height:8px"></div>
       <div class="section"><h3>Artefacts</h3><div class="seg">${tg('leads', 'Leads off', C.art.leads, 'data-art')}${tg('probe', 'SpO₂ probe off', C.art.probe, 'data-art')}${tg('cpr', 'CPR', C.art.cpr, 'data-art')}</div>
       <div class="mut small">CPR adds compression artefact to the ECG, pleth and ABP. Set EtCO₂ yourself (e.g. 1.5–2.5 kPa for good CPR).</div></div>
@@ -3080,7 +3098,7 @@ function paneClick(e) {
   else if (d.rhythm) { C.rhythm = d.rhythm; cmd({ c: 'rhythm', v: d.rhythm }); renderCtrl(); }
   else if (d.ect) { C.ectopics = d.ect; cmd({ c: 'ectopics', v: d.ect }); renderCtrl(); }
   else if (d.quickhr) setParam('hr', +d.quickhr);
-  else if (d.wave) { C.waves[d.wave] = !C.waves[d.wave]; cmd({ c: 'wave', w: d.wave, on: C.waves[d.wave] }); renderCtrl(); }
+  else if (d.wave) { C.show[d.wave] = !C.show[d.wave]; cmd({ c: 'wave', w: d.wave, on: C.show[d.wave] }); renderCtrl(); }
   else if (d.art) { C.art[d.art] = !C.art[d.art]; cmd({ c: 'artefact', a: d.art, on: C.art[d.art] }); renderCtrl(); }
   else if (d.alarms) { C.alarmsOn = !C.alarmsOn; cmd({ c: 'alarmsOn', v: C.alarmsOn }); renderCtrl(); }
   else if (d.preset) applyState(JSON.parse(JSON.stringify(PRESETS[+d.preset].s)));
