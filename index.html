@@ -9,7 +9,7 @@
 --ecg:#3ef07c;--spo2:#31d8ff;--abp:#ff4b4b;--co2:#ffe14d;--nbp:#f2f2f2;--temp:#f2f2f2;
 --red:#e0201f;--yel:#f5c400;--cyan:#16b8d9}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:Arial,Helvetica,system-ui,sans-serif}
+html,body{overscroll-behavior:none;margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:Arial,Helvetica,system-ui,sans-serif}
 button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;touch-action:manipulation}
 button:active{transform:scale(.97)}
 button.on{background:#14532f;border-color:#22a35a}
@@ -78,6 +78,7 @@ input,select{font:inherit;color:var(--txt);background:#0a1013;border:1px solid v
 .tabs button{padding:10px 4px;font-weight:700}
 .tabs button.on{background:#1b2a33;border-color:#3b5664}
 .skipbtn{padding:13px;font-size:15px;background:#10324a;border-color:#3d9be0;color:#d6ecff;text-align:left}
+.offbanner{padding:10px 12px;border-radius:10px;background:#5a1717;border:1px solid #d33;color:#fff;font-size:14px}
 .ctrlstat{padding:10px 12px;border-radius:10px;background:#0a1013;border:1px solid var(--line)}
 .flatbtn{padding:12px;font-size:15px;background:#1d1a08;border-color:#6b5a1c;color:#ffe14d;text-align:left}
 .flatbtn.flat{background:#5a1717;border-color:#d33;color:#fff}
@@ -2423,7 +2424,7 @@ var qrcode = function() {
    SETTINGS – paste your Supabase Project URL and anon/publishable key
    here to switch from the temporary relay to Supabase.
    ===================================================================== */
-const VERSION = '1.9';
+const VERSION = '2.0';
 const CONFIG = {
   supabaseUrl: 'https://wsbeztoyaptzlvcqkpxj.supabase.co',
   supabaseKey: 'sb_publishable_Z-g4KbzHKk4zz1OxYCQ-Dg_gdGm0bPC'
@@ -2940,6 +2941,26 @@ function alarmSound(topP) {
 
 /* ----- monitor UI ----- */
 let cv, ctx, W = 0, H = 0, x = 0, lanes = [], lastFrame = 0, prev = {};
+const SAVE_KEYS = ['cur', 'rhythm', 'ectopics', 'show', 'art', 'label', 'layout', 'volume', 'pulseBeep', 'limits', 'alarmsOn'];
+function saveMonitor(code) {
+  try {
+    const o = { t: Date.now(), nibpCycle: S.nibp.cycle, cap: { shape: S.cap.shape, sev: S.cap.sev, base: S.cap.base, flat: S.cap.flat } };
+    SAVE_KEYS.forEach(k => o[k] = S[k]);
+    for (const p in S.trends) o.cur = { ...o.cur, [p]: S.trends[p].to }; // a refresh lands on where changes were heading
+    localStorage.setItem('simlink_mon_' + code, JSON.stringify(o));
+  } catch (_) {}
+}
+function restoreMonitor(code) {
+  try {
+    const o = JSON.parse(localStorage.getItem('simlink_mon_' + code) || 'null');
+    if (!o || Date.now() - o.t > 12 * 3600 * 1000) return false; // ignore anything older than 12 h
+    SAVE_KEYS.forEach(k => { if (o[k] != null) S[k] = (typeof o[k] === 'object' && !Array.isArray(o[k])) ? { ...S[k], ...o[k] } : o[k]; });
+    if (o.rhythm) { const r = o.rhythm; S.rhythm = 'sinus'; setRhythm(r); }
+    if (o.cap) Object.assign(S.cap, o.cap);
+    S.nibp.cycle = o.nibpCycle || 0;
+    return true;
+  } catch (_) { return false; }
+}
 function startMonitor(code) {
   if (code.length < 4) { code = rid(6); history.replaceState(null, '', '?m=' + code + (LOCAL ? '&local=1' : '')); }
   const ctrlUrl = BASE + '?c=' + code + (LOCAL ? '&local=1' : '');
@@ -2975,6 +2996,10 @@ function startMonitor(code) {
   $('#qrHide').onclick = () => $('#qrCard').style.display = 'none';
   $('#alarmBar').onclick = () => { S.silencedUntil = Date.now() + 120000; };
 
+  const restored = code.length >= 4 && restoreMonitor(code);
+  setInterval(() => saveMonitor(code), 2000);
+  window.addEventListener('pagehide', () => saveMonitor(code));
+  if (restored) setTimeout(() => { const q = $('#qrCard'); if (q) q.style.display = 'none'; qrHidden = true; }, 0);
   relay = makeRelay(code, m => {
     S.ctrlSeen = Date.now();
     if (m.type === 'batch' && Array.isArray(m.cmds)) { m.cmds.forEach(applyCmd); if (!relay.limitedRelay) sendStateSoon(); else S.ctrlSeen = Date.now(); hideQrOnce(); }
@@ -3141,6 +3166,7 @@ function startController(code) {
       <div><div class="mut small" style="margin-bottom:4px">Apply changes</div>
         <div class="seg" id="transSeg">${[[0, 'Instantly'], [30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min']].map(([v, t]) => `<button data-trans="${v}">${t}</button>`).join('')}</div></div>
       <div class="tabs" id="tabs">${[['vitals', 'Vitals'], ['airway', 'Airway'], ['rhythm', 'Rhythm'], ['monitor', 'Monitor'], ['states', 'States']].map(([v, t]) => `<button data-tab="${v}">${t}</button>`).join('')}</div>
+      <div id="offBanner" class="offbanner" style="display:none">Not connected – your changes will send when the connection is back.</div>
       <button id="flatBtn" class="flatbtn"></button>
       <button id="skipBtn" class="skipbtn" style="display:none">⏩ <b>Skip – drugs worked, apnoeic now</b></button>
       <div class="trends" id="trends"></div>
@@ -3181,6 +3207,7 @@ function startController(code) {
 function renderPill() {
   const ok = Date.now() - C.monSeen < relay.hb * 2.5 + 6000, e = $('#monPill');
   const lim = relay.limited && Date.now() - relay.limited < 60000;
+  const ob = $('#offBanner'); if (ob) ob.style.display = relay.up ? 'none' : '';
   if (e) e.innerHTML = !relay.up ? '<span class="dot bad"></span>No connection' : lim ? '<span class="dot bad"></span>Relay limit hit – wait 1–2 min' : ok ? '<span class="dot ok"></span>Monitor connected' : '<span class="dot warn"></span>Finding monitor…';
 }
 const SHOWKEY = { hr: 'ecg', spo2: 'spo2', nibpSys: 'nbp', nibpDia: 'nbp', abpSys: 'abp', abpDia: 'abp', etco2: 'co2', temp: 'temp' };
