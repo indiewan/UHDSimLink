@@ -2418,6 +2418,7 @@ var qrcode = function() {
    SETTINGS – paste your Supabase Project URL and anon/publishable key
    here to switch from the temporary relay to Supabase.
    ===================================================================== */
+const VERSION = '1.6';
 const CONFIG = {
   supabaseUrl: '',
   supabaseKey: ''
@@ -2544,7 +2545,7 @@ function makeRelay(code, onMsg, onStatus) {
 function startLanding() {
   $('#app').innerHTML = `
   <div class="landing">
-    <h1>SimLink</h1>
+    <h1>SimLink <span class="mut small">v${VERSION}</span></h1>
     <p class="mut">Simulated patient monitor for training, controlled from a phone. Not a medical device. No real patient data.</p>
     <div class="box"><strong>On the screen that will be the monitor</strong><button class="primary" id="goMon">Start monitor on this screen</button></div>
     <div class="box"><strong>On your phone (or scan the QR code)</strong>
@@ -2921,7 +2922,7 @@ function startMonitor(code) {
       <span class="bed">SIM BED</span>
       <div class="alarmbar" id="alarmBar" title="Tap to pause alarm sounds for 2 minutes"></div>
       <span class="silence" id="silence"></span>
-      <span class="mut small" style="letter-spacing:.1em;white-space:nowrap">SIMULATION</span>
+      <span class="mut small" style="letter-spacing:.1em;white-space:nowrap">SIMULATION · v${VERSION}</span>
       <span class="clock" id="clock"></span>
       <button class="join" id="joinBtn"><span class="dot warn" id="relayDot"></span>Join · ${code}</button>
     </div>
@@ -3104,7 +3105,7 @@ function startController(code) {
   C.code = code;
   $('#app').innerHTML = `
   <div class="ctrl">
-    <div class="chead"><div><strong>SimLink</strong> <span class="mut small">· ${code}</span></div><span class="pill" id="monPill"></span></div>
+    <div class="chead"><div><strong>SimLink</strong> <span class="mut small">· ${code} · v${VERSION}</span></div><span class="pill" id="monPill"></span></div>
     <div class="sticky">
       <div><div class="mut small" style="margin-bottom:4px">Apply changes</div>
         <div class="seg" id="transSeg">${[[0, 'Instantly'], [30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min']].map(([v, t]) => `<button data-trans="${v}">${t}</button>`).join('')}</div></div>
