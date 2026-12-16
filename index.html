@@ -2424,7 +2424,7 @@ var qrcode = function() {
    SETTINGS – paste your Supabase Project URL and anon/publishable key
    here to switch from the temporary relay to Supabase.
    ===================================================================== */
-const VERSION = '2.0';
+const VERSION = '2.1';
 const CONFIG = {
   supabaseUrl: 'https://wsbeztoyaptzlvcqkpxj.supabase.co',
   supabaseKey: 'sb_publishable_Z-g4KbzHKk4zz1OxYCQ-Dg_gdGm0bPC'
@@ -2550,6 +2550,8 @@ async function keepAwake() { try { if ('wakeLock' in navigator && document.visib
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
 document.addEventListener('pointerdown', keepAwake, { once: true });
 
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+
 /* =====================================================================
    LANDING
    ===================================================================== */
@@ -2559,12 +2561,17 @@ function startLanding() {
     <h1>SimLink <span class="mut small">v${VERSION}</span></h1>
     <p class="mut">Simulated patient monitor for training, controlled from a phone. Not a medical device. No real patient data.</p>
     <div class="box"><strong>On the screen that will be the monitor</strong><button class="primary" id="goMon">Start monitor on this screen</button></div>
+    <div class="box" id="offBox"><strong>No internet here?</strong>
+      <div class="mut small">Runs the monitor and the controls on this one laptop (put the monitor window on an external screen or TV). Works offline once this page has been opened here at least once.</div>
+      <button id="goOffline">Offline mode – this laptop only</button></div>
     <div class="box"><strong>On your phone (or scan the QR code)</strong>
       <input id="codeIn" placeholder="Enter code, e.g. KX7P2M" autocapitalize="characters" autocomplete="off">
       <button id="goCtrl">Join as controller</button></div>
   </div>`;
   const lp = LOCAL ? '&local=1' : '';
   $('#goMon').onclick = () => location.search = '?m=' + rid(6) + lp;
+  $('#goOffline').onclick = () => location.search = '?m=' + rid(6) + '&local=1';
+  if (!navigator.onLine) $('#offBox').style.borderColor = '#ffb020';
   const join = () => { const c = cleanCode($('#codeIn').value); if (c.length >= 4) location.search = '?c=' + c + lp; };
   $('#goCtrl').onclick = join; $('#codeIn').onkeydown = e => { if (e.key === 'Enter') join(); };
 }
@@ -2918,15 +2925,60 @@ function activeAlarms() {
 }
 
 /* ----- sound ----- */
-function audioOn() { if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) {} } if (actx && actx.state === 'suspended') actx.resume(); S.sound = !!actx; }
+/* Sounds: uses your own recordings from the sounds/ folder if present
+   (red, yellow, cyan, pulse – .mp3 or .wav); otherwise built-in tones
+   that follow the international alarm-standard patterns. */
+const SOUND_NAMES = ['red', 'yellow', 'cyan', 'pulse'];
+const recorded = {};
+let wave = null;
+function audioOn() {
+  if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) {} }
+  if (actx && actx.state === 'suspended') actx.resume();
+  S.sound = !!actx;
+  if (actx && !wave) {
+    // a richer, "monitor-like" timbre: fundamental plus a few harmonics
+    const real = new Float32Array([0, 1, 0.45, 0.3, 0.18, 0.1]), imag = new Float32Array(real.length);
+    wave = actx.createPeriodicWave(real, imag);
+    loadRecordings();
+  }
+}
+async function loadRecordings() {
+  for (const n of SOUND_NAMES) {
+    for (const ext of ['mp3', 'wav']) {
+      try {
+        const res = await fetch('sounds/' + n + '.' + ext);
+        if (!res.ok) continue;
+        recorded[n] = await actx.decodeAudioData(await res.arrayBuffer());
+        break;
+      } catch (_) {}
+    }
+  }
+}
+function playRecording(name, rate = 1, vol = 1) {
+  const buf = recorded[name]; if (!buf || !actx || S.volume <= 0) return false;
+  const src = actx.createBufferSource(), g = actx.createGain();
+  src.buffer = buf; src.playbackRate.value = rate; g.gain.value = vol * S.volume;
+  src.connect(g).connect(actx.destination); src.start();
+  return true;
+}
 function tone(freq, start, dur, vol = 0.22) {
   if (!actx || S.volume <= 0) return;
   vol = Math.max(0.0002, vol * S.volume);
   const o = actx.createOscillator(), g = actx.createGain(), t0 = actx.currentTime + start;
-  o.type = 'sine'; o.frequency.value = freq;
-  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  if (wave) o.setPeriodicWave(wave); else o.type = 'triangle';
+  o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.015);
+  g.gain.setValueAtTime(vol, t0 + Math.max(0.02, dur - 0.03)); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   o.connect(g).connect(actx.destination); o.start(t0); o.stop(t0 + dur + 0.02);
 }
+function pulseBeep(spo2) {
+  // pitch falls as SpO2 falls, like a real monitor's pulse tone
+  if (spo2 != null && playRecording('pulse', 0.7 + Math.max(0, spo2 - 50) / 50 * 0.3, 0.9)) return;
+  if (spo2 == null && playRecording('pulse', 1, 0.9)) return;
+  tone(spo2 != null ? 300 + (spo2 - 50) * 10 : 520, 0, 0.07, 0.13);
+}
+const PULSE = 0.15, GAP = 0.09; // seconds: pulse length and gap within a burst
+function burst(freq, offsets, vol) { offsets.forEach(t => tone(freq, t, PULSE, vol)); }
 let nextAlarmSound = 0, lastTopP = 0;
 function alarmSound(topP) {
   if (!S.sound || !S.alarmsOn || Date.now() < S.silencedUntil || !topP) { lastTopP = topP; return; }
@@ -2934,9 +2986,23 @@ function alarmSound(topP) {
   if (topP > lastTopP) nextAlarmSound = 0;
   lastTopP = topP;
   if (now < nextAlarmSound) return;
-  if (topP === 3) { [0, .15, .3, .7, .85].forEach(s => tone(880, s, .12, .28)); nextAlarmSound = now + 4000; }
-  else if (topP === 2) { [0, .25, .5].forEach(s => tone(660, s, .18)); nextAlarmSound = now + 8000; }
-  else { tone(520, 0, .25, .18); nextAlarmSound = now + 15000; }
+  const step = PULSE + GAP;
+  if (topP === 3) {
+    const dur = recorded.red ? recorded.red.duration : 0;
+    if (!playRecording('red')) {
+      // high priority: 3 + 2 pulses, short pause, 3 + 2 again (10-pulse burst)
+      const t = [0, step, 2 * step, 3 * step + 0.2, 4 * step + 0.2];
+      burst(600, [...t, ...t.map(x => x + 1.35)], 0.3);
+    }
+    nextAlarmSound = now + Math.max(4000, dur * 1000 + 800);
+  } else if (topP === 2) {
+    const dur = recorded.yellow ? recorded.yellow.duration : 0;
+    if (!playRecording('yellow')) burst(500, [0, 0.25, 0.5], 0.22); // medium: 3 slower pulses
+    nextAlarmSound = now + Math.max(8000, dur * 1000 + 3000);
+  } else {
+    if (!playRecording('cyan')) burst(440, [0, 0.3], 0.16); // technical/low: 2 soft pulses
+    nextAlarmSound = now + 15000;
+  }
 }
 
 /* ----- monitor UI ----- */
@@ -2983,8 +3049,9 @@ function startMonitor(code) {
     <div class="foot" id="foot"></div>
   </div>
   <div class="qrcard" id="qrCard">
-    <strong>Scan to control</strong>
-    <div class="qr">${qrSvg}</div>
+    ${LOCAL ? `<strong>Offline mode</strong><div class="mut small" style="text-align:center">Controls open in a second window on this laptop. Drag this monitor window to the external screen.</div>
+      <button class="primary" id="openCtrl">Open controls window</button>` : `<strong>Scan to control</strong>
+    <div class="qr">${qrSvg}</div>`}
     <div class="code">${code}</div>
     <div class="mut small" style="text-align:center;word-break:break-all">${esc(ctrlUrl)}</div>
     <div class="small" id="relayName"></div>
@@ -2994,6 +3061,7 @@ function startMonitor(code) {
   $('#startOv').onclick = () => { audioOn(); keepAwake(); $('#startOv').remove(); if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); };
   $('#joinBtn').onclick = () => $('#qrCard').style.display = $('#qrCard').style.display === 'none' ? 'flex' : 'none';
   $('#qrHide').onclick = () => $('#qrCard').style.display = 'none';
+  if (LOCAL) $('#openCtrl').onclick = () => window.open(ctrlUrl, 'simlink_controls', 'width=440,height=900');
   $('#alarmBar').onclick = () => { S.silencedUntil = Date.now() + 120000; };
 
   const restored = code.length >= 4 && restoreMonitor(code);
@@ -3133,7 +3201,7 @@ function frame(now) {
   if (lb && lb !== lastBeatSeen) {
     lastBeatSeen = lb;
     const d = shown();
-    if (S.sound && S.pulseBeep && ((S.show.ecg && d.hr != null && !S.art.leads && S.rhythm !== 'asystole') || (!S.show.ecg && S.show.spo2 && d.spo2 != null && lb.perf))) tone(d.spo2 != null ? 300 + (d.spo2 - 50) * 10 : 520, 0, 0.08, 0.15);
+    if (S.sound && S.pulseBeep && ((S.show.ecg && d.hr != null && !S.art.leads && S.rhythm !== 'asystole') || (!S.show.ecg && S.show.spo2 && d.spo2 != null && lb.perf))) pulseBeep(d.spo2);
   }
   requestAnimationFrame(frame);
 }
