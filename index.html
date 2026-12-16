@@ -2423,10 +2423,10 @@ var qrcode = function() {
    SETTINGS – paste your Supabase Project URL and anon/publishable key
    here to switch from the temporary relay to Supabase.
    ===================================================================== */
-const VERSION = '1.7';
+const VERSION = '1.9';
 const CONFIG = {
-  supabaseUrl: '',
-  supabaseKey: ''
+  supabaseUrl: 'https://wsbeztoyaptzlvcqkpxj.supabase.co',
+  supabaseKey: 'sb_publishable_Z-g4KbzHKk4zz1OxYCQ-Dg_gdGm0bPC'
 };
 
 /* ---------- basics ---------- */
@@ -2506,15 +2506,15 @@ function makeRelay(code, onMsg, onStatus) {
     R.name = 'local test'; const bc = new BroadcastChannel(topic);
     bc.onmessage = e => deliver(e.data); rawSend = o => bc.postMessage(JSON.stringify(o)); setTimeout(() => setUp(true), 50);
   } else if (CONFIG.supabaseUrl && CONFIG.supabaseKey && window.supabase) {
-    R.name = 'Supabase';
+    R.name = 'Supabase'; R.hb = 5000;
     const client = window.supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseKey, { realtime: { params: { eventsPerSecond: 20 } } });
     const ch = client.channel(topic, { config: { broadcast: { self: false } } });
     ch.on('broadcast', { event: 'm' }, ({ payload }) => deliver(payload));
-    ch.subscribe(st => setUp(st === 'SUBSCRIBED'));
+    ch.subscribe(st => { R.status = st; setUp(st === 'SUBSCRIBED'); });
     rawSend = o => ch.send({ type: 'broadcast', event: 'm', payload: o });
   } else {
     // Temporary relay: free and rate-limited, so messages are batched (at most one every 2 s).
-    R.name = 'temporary relay'; R.minGap = 2000; R.hb = 15000;
+    R.name = 'temporary relay'; R.minGap = 2000; R.hb = 60000; R.limitedRelay = true;
     const open = () => {
       let ws; try { ws = new WebSocket('wss://ntfy.sh/' + topic + '/ws'); } catch (_) { setTimeout(open, 5000); return; }
       ws.onopen = () => setUp(true);
@@ -2522,7 +2522,7 @@ function makeRelay(code, onMsg, onStatus) {
       ws.onclose = () => { setUp(false); setTimeout(open, 4000); };
     };
     open();
-    rawSend = o => fetch('https://ntfy.sh/' + topic, { method: 'POST', body: JSON.stringify(o) }).catch(() => {});
+    rawSend = o => fetch('https://ntfy.sh/' + topic, { method: 'POST', body: JSON.stringify(o) }).then(res => { if (res.status === 429) { R.limited = Date.now(); onStatus(); } }).catch(() => {});
   }
   R.send = obj => {
     obj.from = ME; obj.id = obj.id || rid();
@@ -2977,9 +2977,9 @@ function startMonitor(code) {
 
   relay = makeRelay(code, m => {
     S.ctrlSeen = Date.now();
-    if (m.type === 'batch' && Array.isArray(m.cmds)) { m.cmds.forEach(applyCmd); sendStateSoon(); hideQrOnce(); }
+    if (m.type === 'batch' && Array.isArray(m.cmds)) { m.cmds.forEach(applyCmd); if (!relay.limitedRelay) sendStateSoon(); else S.ctrlSeen = Date.now(); hideQrOnce(); }
     else if (m.type === 'hello') { relay.send({ type: 'state', ...snapshot() }); hideQrOnce(); }
-  }, () => { $('#relayDot').className = 'dot ' + (relay.up ? 'ok' : 'bad'); $('#relayName').textContent = (relay.up ? 'Connected' : 'Connecting') + ' · ' + relay.name; });
+  }, () => { $('#relayDot').className = 'dot ' + (!relay.up ? 'bad' : relay.limited && Date.now() - relay.limited < 60000 ? 'warn' : 'ok'); $('#relayName').textContent = (relay.up ? 'Connected' : 'Connecting') + ' · ' + relay.name; });
   setInterval(sendState, relay.hb);
 
   cv = $('#cv'); ctx = cv.getContext('2d');
@@ -3174,13 +3174,14 @@ function startController(code) {
     renderCtrl(true);
   }, () => renderPill());
   const hello = () => { if (Date.now() - C.monSeen > relay.hb * 2.5 + 5000) relay.send({ type: 'hello' }); };
-  setTimeout(hello, 600); setInterval(hello, 6000);
+  setTimeout(hello, 600); setInterval(hello, relay.limitedRelay ? 20000 : 6000);
   setInterval(() => { renderPill(); const st = $('#rsiStat'); if (st) st.textContent = rsiStatus(); updateSkip(); }, 1000);
   renderCtrl();
 }
 function renderPill() {
   const ok = Date.now() - C.monSeen < relay.hb * 2.5 + 6000, e = $('#monPill');
-  if (e) e.innerHTML = !relay.up ? '<span class="dot bad"></span>No connection' : ok ? '<span class="dot ok"></span>Monitor connected' : '<span class="dot warn"></span>Finding monitor…';
+  const lim = relay.limited && Date.now() - relay.limited < 60000;
+  if (e) e.innerHTML = !relay.up ? '<span class="dot bad"></span>No connection' : lim ? '<span class="dot bad"></span>Relay limit hit – wait 1–2 min' : ok ? '<span class="dot ok"></span>Monitor connected' : '<span class="dot warn"></span>Finding monitor…';
 }
 const SHOWKEY = { hr: 'ecg', spo2: 'spo2', nibpSys: 'nbp', nibpDia: 'nbp', abpSys: 'abp', abpDia: 'abp', etco2: 'co2', temp: 'temp' };
 const isShown = p => p === 'rr' ? (C.show.rr || C.show.co2) : C.show[SHOWKEY[p]];
