@@ -53,6 +53,11 @@ input,select{font:inherit;color:var(--txt);background:#0a1013;border:1px solid v
 .foot{display:grid;grid-template-columns:2fr 1fr 1fr;border-top:1px solid #1a2328;min-height:0}
 .foot .nb{border-bottom:none;border-right:1px solid #1a2328}
 .c-ecg{color:var(--ecg)}.c-spo2{color:var(--spo2)}.c-abp{color:var(--abp)}.c-co2{color:var(--co2)}.c-nbp{color:var(--nbp)}.c-temp{color:var(--temp)}
+.pm.bignum .main{grid-template-columns:1fr}
+.pm.bignum .waves{display:none}
+.pm.bignum .nums{display:grid;grid-template-columns:1fr 1fr;border-left:none}
+.pm.bignum .nb{border-right:1px solid #1a2328}
+.pm.bignum .nb .val,.pm.bignum .nb .val.big{font-size:clamp(64px,15vh,220px)}
 .simtag{position:absolute;right:8px;bottom:4px;font-size:10px;letter-spacing:.12em;color:#4d5d64}
 .qrcard{position:fixed;right:18px;top:56px;background:#0d1418;border:1px solid #2a3a42;border-radius:14px;padding:16px;width:260px;display:flex;flex-direction:column;gap:10px;align-items:center;z-index:5;box-shadow:0 10px 40px #000}
 .qrcard .qr{background:#fff;border-radius:10px;padding:8px;width:200px}
@@ -2418,7 +2423,7 @@ var qrcode = function() {
    SETTINGS – paste your Supabase Project URL and anon/publishable key
    here to switch from the temporary relay to Supabase.
    ===================================================================== */
-const VERSION = '1.6';
+const VERSION = '1.7';
 const CONFIG = {
   supabaseUrl: '',
   supabaseKey: ''
@@ -2539,6 +2544,11 @@ function makeRelay(code, onMsg, onStatus) {
   return R;
 }
 
+let wakeLock = null;
+async function keepAwake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wakeLock = await navigator.wakeLock.request('screen'); } catch (_) {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+document.addEventListener('pointerdown', keepAwake, { once: true });
+
 /* =====================================================================
    LANDING
    ===================================================================== */
@@ -2567,6 +2577,7 @@ const S = {
   nibp: { sys: null, dia: null, time: null, measuring: false, mStart: 0, cycle: 0, lastStart: 0, failed: false },
   cap: { shape: 'normal', sev: 2, base: 0, flat: false, oes: null },
   rsi: null,
+  label: { bed: 'SIM BED', patient: '' }, layout: 'standard', volume: 1, pulseBeep: true,
   alarmsOn: true, silencedUntil: 0, limits: JSON.parse(JSON.stringify(DEFAULT_LIMITS)), sound: false,
   ctrlSeen: 0
 };
@@ -2598,6 +2609,11 @@ function applyCmd(c) {
   }
   else if (c.c === 'rsi') rsiCmd(c);
   else if (c.c === 'finish') finishTrends();
+  else if (c.c === 'label') { if (c.bed != null) S.label.bed = String(c.bed).slice(0, 30); if (c.patient != null) S.label.patient = String(c.patient).slice(0, 60); updateLabel(); }
+  else if (c.c === 'layout' && ['standard', 'bignum'].includes(c.v)) { S.layout = c.v; layoutMonitor(); }
+  else if (c.c === 'volume') S.volume = clamp(c.v, 0, 1);
+  else if (c.c === 'pulsebeep') S.pulseBeep = !!c.v;
+  else if (c.c === 'reset') resetPatient();
   else if (c.c === 'nibp') startNibp();
   else if (c.c === 'nibpcycle') { S.nibp.cycle = clamp(c.v, 0, 60); S.nibp.lastStart = Date.now(); }
   else if (c.c === 'silence') S.silencedUntil = Date.now() + 120000;
@@ -2611,6 +2627,18 @@ const DRUGS = {
   thiopentone: { sys: -0.22, dia: -0.18, hr: 0.10,  dur: 60 },
   etomidate:   { sys: -0.06, dia: -0.05, hr: 0,     dur: 60 },
 };
+function resetPatient() {
+  S.cur = { ...DEFAULT_V }; S.trends = {}; setRhythm('sinus'); S.ectopics = 'none';
+  S.art = { leads: false, probe: false, cpr: false };
+  S.cap = { shape: 'normal', sev: 2, base: 0, flat: false, oes: null }; S.rsi = null;
+  S.nibp = { sys: null, dia: null, time: null, measuring: false, mStart: 0, cycle: S.nibp.cycle, lastStart: Date.now(), failed: false };
+  S.alarmsOn = true; S.silencedUntil = 0; S.limits = JSON.parse(JSON.stringify(DEFAULT_LIMITS)); updateLimitLabels();
+  E.lastBreathT = Date.now(); E.measEt = DEFAULT_V.etco2;
+}
+function updateLabel() {
+  const b = $('#bedLbl'); if (!b) return;
+  b.innerHTML = esc(S.label.bed || 'SIM BED') + (S.label.patient ? ` <span style="font-weight:400;color:#9fb0b7;margin-left:8px">${esc(S.label.patient)}</span>` : '');
+}
 function finishTrends() { for (const p in S.trends) { S.cur[p] = S.trends[p].to; delete S.trends[p]; } }
 function rsiCmd(c) {
   const now = Date.now(), k = S.cap;
@@ -2891,7 +2919,8 @@ function activeAlarms() {
 /* ----- sound ----- */
 function audioOn() { if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) {} } if (actx && actx.state === 'suspended') actx.resume(); S.sound = !!actx; }
 function tone(freq, start, dur, vol = 0.22) {
-  if (!actx) return;
+  if (!actx || S.volume <= 0) return;
+  vol = Math.max(0.0002, vol * S.volume);
   const o = actx.createOscillator(), g = actx.createGain(), t0 = actx.currentTime + start;
   o.type = 'sine'; o.frequency.value = freq;
   g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
@@ -2919,7 +2948,7 @@ function startMonitor(code) {
   $('#app').innerHTML = `
   <div class="pm">
     <div class="bar">
-      <span class="bed">SIM BED</span>
+      <span class="bed" id="bedLbl">SIM BED</span>
       <div class="alarmbar" id="alarmBar" title="Tap to pause alarm sounds for 2 minutes"></div>
       <span class="silence" id="silence"></span>
       <span class="mut small" style="letter-spacing:.1em;white-space:nowrap">SIMULATION · v${VERSION}</span>
@@ -2941,7 +2970,7 @@ function startMonitor(code) {
     <button id="qrHide">Hide</button>
   </div>
   <div class="startov" id="startOv"><div><strong>Tap to start the monitor</strong><div class="mut small" style="margin-top:6px">This turns on monitor sounds</div></div></div>`;
-  $('#startOv').onclick = () => { audioOn(); $('#startOv').remove(); if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); };
+  $('#startOv').onclick = () => { audioOn(); keepAwake(); $('#startOv').remove(); if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); };
   $('#joinBtn').onclick = () => $('#qrCard').style.display = $('#qrCard').style.display === 'none' ? 'flex' : 'none';
   $('#qrHide').onclick = () => $('#qrCard').style.display = 'none';
   $('#alarmBar').onclick = () => { S.silencedUntil = Date.now() + 120000; };
@@ -2964,13 +2993,14 @@ function snapshot() {
   const now = performance.now(), tr = {};
   for (const p in S.trends) { const t = S.trends[p]; tr[p] = { to: t.to, left: Math.max(0, Math.round((t.dur - (now - t.start)) / 1000)) }; }
   const cur = {}; for (const p in S.cur) cur[p] = +Number(S.cur[p]).toFixed(PARAMS[p].dec);
-  return { cur, trends: tr, rhythm: S.rhythm, ectopics: S.ectopics, show: S.show, art: S.art, cap: { shape: S.cap.shape, sev: S.cap.sev, base: S.cap.base, flat: S.cap.flat, oes: S.cap.oes != null }, nibp: { sys: S.nibp.sys, dia: S.nibp.dia, measuring: S.nibp.measuring, cycle: S.nibp.cycle }, rsi: S.rsi ? { phase: S.rsi.phase, since: Math.round((Date.now() - S.rsi.t0) / 1000), apnoeaIn: Math.round((S.rsi.apnoeaAt - Date.now()) / 1000) } : null, alarmsOn: S.alarmsOn, limits: S.limits };
+  return { cur, trends: tr, rhythm: S.rhythm, ectopics: S.ectopics, show: S.show, art: S.art, cap: { shape: S.cap.shape, sev: S.cap.sev, base: S.cap.base, flat: S.cap.flat, oes: S.cap.oes != null }, nibp: { sys: S.nibp.sys, dia: S.nibp.dia, measuring: S.nibp.measuring, cycle: S.nibp.cycle }, rsi: S.rsi ? { phase: S.rsi.phase, since: Math.round((Date.now() - S.rsi.t0) / 1000), apnoeaIn: Math.round((S.rsi.apnoeaAt - Date.now()) / 1000) } : null, alarmsOn: S.alarmsOn, limits: S.limits, label: S.label, layout: S.layout, volume: S.volume, pulseBeep: S.pulseBeep };
 }
 function sendState() { if (relay) relay.send({ type: 'state', ...snapshot() }); }
 let ssTimer = null;
 function sendStateSoon() { if (ssTimer) return; ssTimer = setTimeout(() => { ssTimer = null; sendState(); }, 800); }
 
 function layoutMonitor() {
+  const pm = $('.pm'); if (pm) pm.classList.toggle('bignum', S.layout === 'bignum');
   const sh = S.show; lanes = [];
   if (sh.ecg) lanes.push({ id: 'ecg', label: 'II', unit: 'x1', color: '#3ef07c', min: -0.55, max: 1.25 });
   if (sh.spo2) lanes.push({ id: 'pleth', label: 'Pleth', unit: '', color: '#31d8ff', min: -0.05, max: 1.25 });
@@ -3005,7 +3035,7 @@ function layoutMonitor() {
   $('#foot').style.gridTemplateColumns = sh.nbp && sh.temp ? '2fr 1fr' : '1fr';
   $('#foot').style.display = foot ? '' : 'none';
   $('.pm').style.gridTemplateRows = foot ? '42px 1fr 22%' : '42px 1fr';
-  updateLimitLabels(); uiTick();
+  updateLimitLabels(); updateLabel(); uiTick();
 }
 function updateLimitLabels() {
   const L = S.limits, set = (id, t) => { const e = $('#' + id); if (e) e.innerHTML = t; };
@@ -3078,7 +3108,7 @@ function frame(now) {
   if (lb && lb !== lastBeatSeen) {
     lastBeatSeen = lb;
     const d = shown();
-    if (S.sound && ((S.show.ecg && d.hr != null && !S.art.leads && S.rhythm !== 'asystole') || (!S.show.ecg && S.show.spo2 && d.spo2 != null && lb.perf))) tone(d.spo2 != null ? 300 + (d.spo2 - 50) * 10 : 520, 0, 0.08, 0.15);
+    if (S.sound && S.pulseBeep && ((S.show.ecg && d.hr != null && !S.art.leads && S.rhythm !== 'asystole') || (!S.show.ecg && S.show.spo2 && d.spo2 != null && lb.perf))) tone(d.spo2 != null ? 300 + (d.spo2 - 50) * 10 : 520, 0, 0.08, 0.15);
   }
   requestAnimationFrame(frame);
 }
@@ -3089,6 +3119,7 @@ function frame(now) {
 const C = {
   v: { ...DEFAULT_V }, rhythm: 'sinus', ectopics: 'none', show: { ecg: true, spo2: true, nbp: true, abp: false, rr: true, co2: false, temp: true },
   art: { leads: false, probe: false, cpr: false }, cap: { shape: 'normal', sev: 2, base: 0, flat: false, oes: false }, nibpCycle: 0, alarmsOn: true, limits: JSON.parse(JSON.stringify(DEFAULT_LIMITS)),
+  label: { bed: 'SIM BED', patient: '' }, layout: 'standard', volume: 1, pulseBeep: true,
   rsi: { drug: 'propofol', nmb: 'roc', delay: 30, speed: 1, vent: 12, recovery: 'quick', phase: 'none', t0: 0, apnoeaAt: 0 },
   trans: 0, tab: 'vitals', live: null, monSeen: 0, touched: false, code: ''
 };
@@ -3137,6 +3168,7 @@ function startController(code) {
     if (!C.touched) {
       Object.assign(C.v, m.cur); C.rhythm = m.rhythm; C.ectopics = m.ectopics; C.show = { ...m.show }; if (m.cap) C.cap = { ...m.cap }; if (m.rsi) { C.rsi.phase = m.rsi.phase; C.rsi.t0 = Date.now() - m.rsi.since * 1000; C.rsi.apnoeaAt = Date.now() + m.rsi.apnoeaIn * 1000; C.rsi.tPhase = C.rsi.t0; } C.art = { ...m.art };
       C.nibpCycle = m.nibp.cycle; C.alarmsOn = m.alarmsOn; C.limits = JSON.parse(JSON.stringify(m.limits));
+      if (m.label) C.label = { ...m.label }; if (m.layout) C.layout = m.layout; if (m.volume != null) C.volume = m.volume; if (m.pulseBeep != null) C.pulseBeep = m.pulseBeep;
       for (const p in m.trends) C.v[p] = m.trends[p].to;
     }
     renderCtrl(true);
@@ -3233,6 +3265,7 @@ function renderCtrl(fromLive) {
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === C.tab));
   updateSkip();
   const fb = $('#flatBtn');
+  fb.style.display = C.show.co2 || C.rsi.phase !== 'none' ? '' : 'none';
   fb.className = 'flatbtn' + (C.cap.flat ? ' flat' : '');
   fb.innerHTML = C.cap.flat ? '<b>CO₂ FLAT</b> · tap to restore breaths' : (C.cap.oes ? '<b>CO₂ fading (oesophageal)</b> · tap to flatline' : '<b>CO₂ breathing</b> · tap to flatline');
   const tr = C.live && C.live.trends ? Object.entries(C.live.trends) : [];
@@ -3260,7 +3293,16 @@ function renderCtrl(fromLive) {
       <div class="section"><h3>Quick rate</h3><div class="seg">${[30, 45, 60, 80, 100, 130, 160, 190].map(v => `<button data-quickhr="${v}">${v}</button>`).join('')}</div></div>`;
   } else if (C.tab === 'monitor') {
     const tg = (k, t, on, attr) => `<button ${attr}="${k}" class="${on ? 'on' : ''}">${on ? '✓ ' : ''}${t}</button>`;
-    h = `<div class="section"><h3>Shown on the monitor</h3><div class="mut small">Turn off anything the patient isn't connected to. Hidden items don't alarm.</div><div class="rgrid">${[['ecg', 'ECG + HR'], ['spo2', 'SpO₂ + pleth'], ['nbp', 'NIBP (cuff)'], ['rr', 'Resp + RR'], ['temp', 'Temp'], ['co2', 'EtCO₂ + capnography'], ['abp', 'Arterial line']].map(([k, t]) => tg(k, t, C.show[k], 'data-wave')).join('')}</div></div>
+    const seg2 = (attr, opts, cur) => `<div class="seg">${opts.map(([v, t]) => `<button ${attr}="${v}" class="${String(cur) === String(v) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+    h = `<div class="section"><h3>Bedside</h3>
+      <div class="limrow" style="grid-template-columns:90px 1fr"><span class="small">Bed label</span><input type="text" data-label="bed" maxlength="30" value="${esc(C.label.bed)}" placeholder="e.g. BAY 2 BED 4"></div>
+      <div class="limrow" style="grid-template-columns:90px 1fr"><span class="small">Patient</span><input type="text" data-label="patient" maxlength="60" value="${esc(C.label.patient)}" placeholder="e.g. SMITH, John · 67 · (fictional)"></div>
+      <div class="mut small">Use made-up names only.</div>
+      <div class="mut small">Screen layout</div>${seg2('data-layout', [['standard', 'Waves + numbers'], ['bignum', 'Big numbers only']], C.layout)}
+      <div class="mut small">Volume</div>${seg2('data-volume', [[0, 'Off'], [0.3, 'Low'], [0.65, 'Medium'], [1, 'High']], C.volume)}
+      ${tg('x', C.pulseBeep ? 'Pulse beep on' : 'Pulse beep off', C.pulseBeep, 'data-pulsebeep')}
+    </div><div style="height:8px"></div>
+    <div class="section"><h3>Shown on the monitor</h3><div class="mut small">Turn off anything the patient isn't connected to. Hidden items don't alarm.</div><div class="rgrid">${[['ecg', 'ECG + HR'], ['spo2', 'SpO₂ + pleth'], ['nbp', 'NIBP (cuff)'], ['rr', 'Resp + RR'], ['temp', 'Temp'], ['co2', 'EtCO₂ + capnography'], ['abp', 'Arterial line']].map(([k, t]) => tg(k, t, C.show[k], 'data-wave')).join('')}</div></div>
       <div style="height:8px"></div>
       <div class="section"><h3>Artefacts</h3><div class="seg">${tg('leads', 'Leads off', C.art.leads, 'data-art')}${tg('probe', 'SpO₂ probe off', C.art.probe, 'data-art')}${tg('cpr', 'CPR', C.art.cpr, 'data-art')}</div>
       <div class="mut small">CPR adds compression artefact to the ECG, pleth and ABP. Set EtCO₂ yourself (e.g. 1.5–2.5 kPa for good CPR).</div></div>
@@ -3271,7 +3313,10 @@ function renderCtrl(fromLive) {
         <button data-act="limits">Send limits to monitor</button></div>`;
   } else {
     const saved = loadSaved();
-    h = `<div class="section"><h3>Built-in states</h3><div class="mut small">Uses the "Apply changes" timing above. Rhythm switches straight away.</div>
+    h = `<div class="section"><h3>Next learner / new scenario</h3><button class="danger" data-act="reset" style="padding:13px">↺ Reset to a new, stable patient</button>
+      <div class="mut small">Clears rhythm, alarms, RSI, NIBP reading and any changes in progress. Keeps the bed label, layout and what's shown.</div></div>
+      <div style="height:8px"></div>
+      <div class="section"><h3>Built-in states</h3><div class="mut small">Uses the "Apply changes" timing above. Rhythm switches straight away.</div>
       ${PRESETS.map((p, i) => `<button class="statebtn" data-preset="${i}"><span>${p.name}</span><small>${p.note}</small></button>`).join('')}</div>
       <div style="height:8px"></div>
       <div class="section"><h3>Your saved states</h3><div class="mut small">Saved on this phone.</div>
@@ -3303,6 +3348,16 @@ function paneClick(e) {
   else if (d.preset) applyState(JSON.parse(JSON.stringify(PRESETS[+d.preset].s)));
   else if (d.saved) applyState(loadSaved()[+d.saved].s);
   else if (d.delsaved) { const a = loadSaved(); if (confirm('Delete "' + a[+d.delsaved].name + '"?')) { a.splice(+d.delsaved, 1); storeSaved(a); renderCtrl(); } }
+  else if (d.layout) { C.layout = d.layout; cmd({ c: 'layout', v: d.layout }); renderCtrl(); }
+  else if (d.volume != null && d.volume !== '') { C.volume = +d.volume; cmd({ c: 'volume', v: C.volume }); renderCtrl(); }
+  else if (d.pulsebeep) { C.pulseBeep = !C.pulseBeep; cmd({ c: 'pulsebeep', v: C.pulseBeep }); renderCtrl(); }
+  else if (d.act === 'reset') {
+    if (!confirm('Reset the monitor to a new, stable patient?')) return;
+    Object.assign(C.v, DEFAULT_V); C.rhythm = 'sinus'; C.ectopics = 'none'; C.art = { leads: false, probe: false, cpr: false };
+    C.cap = { shape: 'normal', sev: 2, base: 0, flat: false, oes: false }; C.rsi.phase = 'none'; C.alarmsOn = true; C.limits = JSON.parse(JSON.stringify(DEFAULT_LIMITS));
+    if (C.live) C.live.trends = {};
+    cmd({ c: 'reset' }); renderCtrl();
+  }
   else if (d.rsidrug) { C.rsi.drug = d.rsidrug; renderCtrl(); }
   else if (d.rsinmb) { C.rsi.nmb = d.rsinmb; renderCtrl(); }
   else if (d.rsidelay) { C.rsi.delay = +d.rsidelay; renderCtrl(); }
@@ -3351,6 +3406,7 @@ function paneClick(e) {
 }
 function paneChange(e) {
   const t = e.target;
+  if (t.dataset.label) { C.label[t.dataset.label] = t.value; cmd({ c: 'label', [t.dataset.label]: t.value }); return; }
   if (t.dataset.sel === 'nibpCycle') { C.nibpCycle = +t.value; cmd({ c: 'nibpcycle', v: C.nibpCycle }); }
 }
 
