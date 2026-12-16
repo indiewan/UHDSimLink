@@ -1,0 +1,18 @@
+# Keeps the free Supabase project from pausing by reading one tiny row every 2 days.
+# Put this file in the UHDSimLink repo at:  .github/workflows/supabase-keepalive.yml
+name: Supabase keep-alive
+
+on:
+  schedule:
+    - cron: '17 6 */2 * *'   # 06:17 UTC every 2 days
+  workflow_dispatch:          # lets you run it by hand from the Actions tab
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read the keep-alive row
+        run: |
+          curl --fail --silent --show-error \
+            "https://wsbeztoyaptzlvcqkpxj.supabase.co/rest/v1/keepalive?select=id" \
+            -H "apikey: sb_publishable_Z-g4KbzHKk4zz1OxYCQ-Dg_gdGm0bPC"
