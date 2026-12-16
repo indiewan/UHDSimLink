@@ -1,5 +1,5 @@
 # Keeps the free Supabase project from pausing by reading one tiny row every 2 days.
-# Put this file in the UHDSimLink repo at:  .github/workflows/supabase-keepalive.yml
+# Lives in the UHDSimLink repo at:  .github/workflows/supabase-keepalive.yml
 name: Supabase keep-alive
 
 on:
@@ -13,6 +13,9 @@ jobs:
     steps:
       - name: Read the keep-alive row
         run: |
-          curl --fail --silent --show-error \
+          code=$(curl --silent --show-error --output reply.txt --write-out '%{http_code}' \
             "https://wsbeztoyaptzlvcqkpxj.supabase.co/rest/v1/keepalive?select=id" \
-            -H "apikey: sb_publishable_Z-g4KbzHKk4zz1OxYCQ-Dg_gdGm0bPC"
+            -H "apikey: sb_publishable_Z-g4KbzHKk4zz1OxYCQ-Dg_gdGm0bPC")
+          echo "Supabase replied with HTTP $code:"
+          cat reply.txt; echo
+          if [ "$code" != "200" ]; then exit 1; fi
