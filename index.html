@@ -68,9 +68,11 @@ input,select{font:inherit;color:var(--txt);background:#0a1013;border:1px solid v
 .sticky{position:sticky;top:0;z-index:3;background:var(--bg);padding:6px 0;display:flex;flex-direction:column;gap:8px}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
 .seg button{padding:9px 4px;font-size:14px}
-.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.tabs button{font-size:14px;padding:10px 2px}
 .tabs button{padding:10px 4px;font-weight:700}
 .tabs button.on{background:#1b2a33;border-color:#3b5664}
+.ctrlstat{padding:10px 12px;border-radius:10px;background:#0a1013;border:1px solid var(--line)}
 .flatbtn{padding:12px;font-size:15px;background:#1d1a08;border-color:#6b5a1c;color:#ffe14d;text-align:left}
 .flatbtn.flat{background:#5a1717;border-color:#d33;color:#fff}
 .trends{display:flex;flex-wrap:wrap;gap:6px}
@@ -2562,6 +2564,7 @@ const S = {
   show: { ecg: true, spo2: true, nbp: true, abp: false, rr: true, co2: false, temp: true }, art: { leads: false, probe: false, cpr: false },
   nibp: { sys: null, dia: null, time: null, measuring: false, mStart: 0, cycle: 0, lastStart: 0, failed: false },
   cap: { shape: 'normal', sev: 2, base: 0, flat: false, oes: null },
+  rsi: null,
   alarmsOn: true, silencedUntil: 0, limits: JSON.parse(JSON.stringify(DEFAULT_LIMITS)), sound: false,
   ctrlSeen: 0
 };
@@ -2587,10 +2590,11 @@ function applyCmd(c) {
     if (c.shape && CAP_SHAPES.some(x => x[0] === c.shape)) k.shape = c.shape;
     if (c.sev) k.sev = clamp(c.sev, 1, 3);
     if (c.base != null) k.base = clamp(c.base, 0, 5);
-    if (c.flat != null) { k.flat = !!c.flat; if (!k.flat) k.oes = null; }
+    if (c.flat != null) { k.flat = !!c.flat; if (!k.flat) { k.oes = null; k.fadeStart = null; k.bvm = false; } }
     if (c.oes === true) { k.flat = false; k.oes = Math.floor(E.breath) + 1; }
     if (c.oes === false) k.oes = null;
   }
+  else if (c.c === 'rsi') rsiCmd(c);
   else if (c.c === 'nibp') startNibp();
   else if (c.c === 'nibpcycle') { S.nibp.cycle = clamp(c.v, 0, 60); S.nibp.lastStart = Date.now(); }
   else if (c.c === 'silence') S.silencedUntil = Date.now() + 120000;
@@ -2598,6 +2602,52 @@ function applyCmd(c) {
   else if (c.c === 'limits' && c.limits) { for (const k in c.limits) if (S.limits[k]) S.limits[k] = c.limits[k].map(Number); updateLimitLabels(); }
 }
 
+const DRUGS = {
+  propofol:    { sys: -0.28, dia: -0.22, hr: -0.05, dur: 90 },
+  ketamine:    { sys: 0.15,  dia: 0.12,  hr: 0.15,  dur: 60 },
+  thiopentone: { sys: -0.22, dia: -0.18, hr: 0.10,  dur: 60 },
+  etomidate:   { sys: -0.06, dia: -0.05, hr: 0,     dur: 60 },
+};
+function rsiCmd(c) {
+  const now = Date.now(), k = S.cap;
+  if (c.a === 'induce') {
+    const fade = c.nmb === 'sux' ? 35 : 55, D = DRUGS[c.drug] || DRUGS.propofol;
+    S.rsi = { phase: 'induced', t0: now, apnoeaAt: now + fade * 1000, delay: clamp(c.delay || 30, 0, 3600), speed: c.speed || 1, vent: clamp(c.vent || 12, 4, 40), preSpo2: Math.round(S.cur.spo2), preEt: S.cur.etco2 || 5 };
+    applyCmd({ c: 'set', p: 'rr', v: 0, dur: fade });
+    k.flat = false; k.oes = null; k.bvm = false; k.rampB = null; k.fadeStart = performance.now(); k.fadeDur = fade * 1000;
+    ['nibpSys', 'abpSys'].forEach(p => applyCmd({ c: 'set', p, v: Math.round(S.cur[p] * (1 + D.sys)), dur: D.dur }));
+    ['nibpDia', 'abpDia'].forEach(p => applyCmd({ c: 'set', p, v: Math.round(S.cur[p] * (1 + D.dia)), dur: D.dur }));
+    if (D.hr) applyCmd({ c: 'set', p: 'hr', v: Math.round(S.cur.hr * (1 + D.hr)), dur: D.dur });
+    return;
+  }
+  if (c.a === 'cancel') { S.rsi = null; k.fadeStart = null; k.bvm = false; k.rampB = null; return; }
+  if (!S.rsi) S.rsi = { phase: 'none', t0: now, apnoeaAt: now, delay: clamp(c.delay || 30, 0, 3600), speed: c.speed || 1, vent: clamp(c.vent || 12, 4, 40), preSpo2: Math.max(94, Math.round(S.cur.spo2)), preEt: S.cur.etco2 || 5 };
+  const r = S.rsi; if (c.vent) r.vent = clamp(c.vent, 4, 40);
+  k.flat = false; k.fadeStart = null; k.bvm = false; k.oes = null; k.rampB = null;
+  delete S.trends.rr;
+  if (c.a === 'tube') {
+    r.phase = 'tube'; r.recoverAt = now + 15000;
+    S.cur.rr = r.vent; k.rampB = Math.floor(E.breath) + 1;
+    S.cur.etco2 = +(r.preEt + 0.8).toFixed(1); applyCmd({ c: 'set', p: 'etco2', v: r.preEt, dur: 90 });
+  } else if (c.a === 'oes') {
+    r.phase = 'oes'; r.recoverAt = null; S.cur.rr = r.vent; k.oes = Math.floor(E.breath) + 1;
+  } else if (c.a === 'bvm') {
+    r.phase = 'bvm'; r.recoverAt = now + 15000; S.cur.rr = Math.max(6, r.vent - 2); k.bvm = true; k.rampB = Math.floor(E.breath) + 1;
+  }
+}
+function rsiTick(dt) {
+  const r = S.rsi; if (!r) return;
+  const now = Date.now(), desatting = now >= r.apnoeaAt + r.delay * 1000;
+  const stillFalling = r.phase === 'induced' || r.phase === 'oes' || ((r.phase === 'tube' || r.phase === 'bvm') && r.recoverAt && now < r.recoverAt);
+  if (desatting && stillFalling && !S.trends.spo2 && r.phase !== 'none') {
+    const s = S.cur.spo2, rate = (s > 90 ? 0.35 : s > 75 ? 0.7 : 0.4) * r.speed;
+    S.cur.spo2 = Math.max(40, s - rate * dt);
+  }
+  if ((r.phase === 'tube' || r.phase === 'bvm') && r.recoverAt && now >= r.recoverAt) {
+    r.recoverAt = null;
+    if (S.cur.spo2 < r.preSpo2 - 0.5 || r.phase === 'bvm') applyCmd({ c: 'set', p: 'spo2', v: r.phase === 'tube' ? Math.max(96, r.preSpo2) : Math.min(94, Math.max(S.cur.spo2, r.preSpo2 - 4)), dur: r.phase === 'tube' ? 45 : 90 });
+  }
+}
 function startNibp() {
   if (S.nibp.measuring) return;
   S.nibp.measuring = true; S.nibp.mStart = Date.now(); S.nibp.lastStart = Date.now(); S.nibp.failed = false;
@@ -2734,6 +2784,9 @@ function co2Val() {
   else {
     let amp = 1;
     if (k.oes != null) { const n = b - k.oes; amp = n < 0 ? 1 : (OES_AMPS[n] || 0); }
+    if (k.fadeStart != null) amp *= Math.max(0, 1 - (performance.now() - k.fadeStart) / k.fadeDur);
+    if (k.rampB != null) amp *= b < k.rampB ? 0 : Math.min(1, (b - k.rampB + 1) / 3);
+    if (k.bvm) amp *= 0.4 + 0.35 * Math.abs(Math.sin(b * 12.9898) * 43758.5453 % 1);
     const base = k.oes != null && amp < 1 ? 0 : k.base;
     const et = Math.max(base, S.cur.etco2), down = k.shape === 'leak' ? 0.16 : 0.04;
     if (S.cur.rr < 1) v = base;
@@ -2753,7 +2806,7 @@ function co2Shown() {
   const breathing = rr >= 1 && !S.cap.flat && E.measEt > S.cap.base + 0.4 && Date.now() - E.lastBreathT < Math.max(12000, period * 2.2);
   return { breathing, et: breathing ? E.measEt : 0, rr: breathing ? Math.round(rr) : 0, apnoeaFor: Date.now() - E.lastBreathT };
 }
-function respVal() { if (S.cur.rr < 1) return 0.5; const ph = E.breath % 1; return ph < 0.4 ? smooth(ph / 0.4) : 1 - smooth((ph - 0.4) / 0.6); }
+function respVal() { if (S.cur.rr < 1) return 0.5; const ph = E.breath % 1, k = S.cap; const m = k.fadeStart != null ? Math.max(0, 1 - (performance.now() - k.fadeStart) / k.fadeDur) : 1; const v = ph < 0.4 ? smooth(ph / 0.4) : 1 - smooth((ph - 0.4) / 0.6); return 0.5 + (v - 0.5) * m; }
 
 /* ----- display helpers ----- */
 const fmt = (p, v) => Number(v).toFixed(PARAMS[p].dec);
@@ -2891,7 +2944,7 @@ function snapshot() {
   const now = performance.now(), tr = {};
   for (const p in S.trends) { const t = S.trends[p]; tr[p] = { to: t.to, left: Math.max(0, Math.round((t.dur - (now - t.start)) / 1000)) }; }
   const cur = {}; for (const p in S.cur) cur[p] = +Number(S.cur[p]).toFixed(PARAMS[p].dec);
-  return { cur, trends: tr, rhythm: S.rhythm, ectopics: S.ectopics, show: S.show, art: S.art, cap: { shape: S.cap.shape, sev: S.cap.sev, base: S.cap.base, flat: S.cap.flat, oes: S.cap.oes != null }, nibp: { sys: S.nibp.sys, dia: S.nibp.dia, measuring: S.nibp.measuring, cycle: S.nibp.cycle }, alarmsOn: S.alarmsOn, limits: S.limits };
+  return { cur, trends: tr, rhythm: S.rhythm, ectopics: S.ectopics, show: S.show, art: S.art, cap: { shape: S.cap.shape, sev: S.cap.sev, base: S.cap.base, flat: S.cap.flat, oes: S.cap.oes != null }, nibp: { sys: S.nibp.sys, dia: S.nibp.dia, measuring: S.nibp.measuring, cycle: S.nibp.cycle }, rsi: S.rsi ? { phase: S.rsi.phase, since: Math.round((Date.now() - S.rsi.t0) / 1000), apnoeaIn: Math.round((S.rsi.apnoeaAt - Date.now()) / 1000) } : null, alarmsOn: S.alarmsOn, limits: S.limits };
 }
 function sendState() { if (relay) relay.send({ type: 'state', ...snapshot() }); }
 let ssTimer = null;
@@ -2955,6 +3008,7 @@ function uiTick() {
   if (S.show.co2) { const cs = co2Shown(); set('v-co2', fmt('etco2', cs.et)); set('v-awrr', 'awRR ' + cs.rr + ' · imCO₂ ' + fmt('etco2', S.cap.flat ? 0 : S.cap.base)); }
   set('v-rr', Math.round(c.rr));
   set('v-temp', fmt('temp', c.temp));
+  rsiTick(0.25);
   const cuff = tickNibp();
   if (cuff != null) { set('v-nbp', '<span style="font-size:.55em">Measuring… ' + cuff + '</span>'); set('v-nbpt', 'Cuff inflating/deflating'); }
   else if (S.nibp.failed) { set('v-nbp', '-?-/-?-'); set('v-nbpt', 'Measurement failed'); }
@@ -3015,6 +3069,7 @@ function frame(now) {
 const C = {
   v: { ...DEFAULT_V }, rhythm: 'sinus', ectopics: 'none', show: { ecg: true, spo2: true, nbp: true, abp: false, rr: true, co2: false, temp: true },
   art: { leads: false, probe: false, cpr: false }, cap: { shape: 'normal', sev: 2, base: 0, flat: false, oes: false }, nibpCycle: 0, alarmsOn: true, limits: JSON.parse(JSON.stringify(DEFAULT_LIMITS)),
+  rsi: { drug: 'propofol', nmb: 'roc', delay: 30, speed: 1, vent: 12, phase: 'none', t0: 0, apnoeaAt: 0 },
   trans: 0, tab: 'vitals', live: null, monSeen: 0, touched: false, code: ''
 };
 let outbox = [], obTimer = null;
@@ -3034,7 +3089,7 @@ function startController(code) {
     <div class="sticky">
       <div><div class="mut small" style="margin-bottom:4px">Apply changes</div>
         <div class="seg" id="transSeg">${[[0, 'Instantly'], [30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min']].map(([v, t]) => `<button data-trans="${v}">${t}</button>`).join('')}</div></div>
-      <div class="tabs" id="tabs">${[['vitals', 'Vitals'], ['rhythm', 'Rhythm'], ['monitor', 'Monitor'], ['states', 'States']].map(([v, t]) => `<button data-tab="${v}">${t}</button>`).join('')}</div>
+      <div class="tabs" id="tabs">${[['vitals', 'Vitals'], ['airway', 'Airway'], ['rhythm', 'Rhythm'], ['monitor', 'Monitor'], ['states', 'States']].map(([v, t]) => `<button data-tab="${v}">${t}</button>`).join('')}</div>
       <button id="flatBtn" class="flatbtn"></button>
       <div class="trends" id="trends"></div>
     </div>
@@ -3055,7 +3110,7 @@ function startController(code) {
     if (m.type !== 'state') return;
     C.monSeen = Date.now(); C.live = m;
     if (!C.touched) {
-      Object.assign(C.v, m.cur); C.rhythm = m.rhythm; C.ectopics = m.ectopics; C.show = { ...m.show }; if (m.cap) C.cap = { ...m.cap }; C.art = { ...m.art };
+      Object.assign(C.v, m.cur); C.rhythm = m.rhythm; C.ectopics = m.ectopics; C.show = { ...m.show }; if (m.cap) C.cap = { ...m.cap }; if (m.rsi) { C.rsi.phase = m.rsi.phase; C.rsi.t0 = Date.now() - m.rsi.since * 1000; C.rsi.apnoeaAt = Date.now() + m.rsi.apnoeaIn * 1000; C.rsi.tPhase = C.rsi.t0; } C.art = { ...m.art };
       C.nibpCycle = m.nibp.cycle; C.alarmsOn = m.alarmsOn; C.limits = JSON.parse(JSON.stringify(m.limits));
       for (const p in m.trends) C.v[p] = m.trends[p].to;
     }
@@ -3063,7 +3118,7 @@ function startController(code) {
   }, () => renderPill());
   const hello = () => { if (Date.now() - C.monSeen > relay.hb * 2.5 + 5000) relay.send({ type: 'hello' }); };
   setTimeout(hello, 600); setInterval(hello, 6000);
-  setInterval(renderPill, 1000);
+  setInterval(() => { renderPill(); const st = $('#rsiStat'); if (st) st.textContent = rsiStatus(); }, 1000);
   renderCtrl();
 }
 function renderPill() {
@@ -3094,6 +3149,39 @@ function bpcard(kind) {
        <div class="mut small">Patient's actual BP. It shows on the monitor at the next cuff reading.</div>`
     : `<div class="mut small">${C.show.abp ? 'Arterial line is showing.' : 'Turn on the arterial line in the Monitor tab to show it.'}</div>`;
   return `<div class="vcard wide" style="--c:${color}"><div class="vhead"><span>${kind === 'nibp' ? 'NIBP (cuff)' : 'Arterial line (ABP)'}</span><span class="live">${isShown(sp) ? live : 'hidden on monitor'}</span></div>${row(sp, 'Sys')}${row(dp, 'Dia')}${extra}</div>`;
+}
+const mmss = s => (s < 0 ? '-' : '') + Math.floor(Math.abs(s) / 60) + ':' + String(Math.abs(s) % 60).padStart(2, '0');
+function rsiStatus() {
+  const r = C.rsi, now = Date.now(), el = Math.round((now - r.t0) / 1000);
+  if (r.phase === 'none') return 'Not started';
+  if (r.phase === 'induced') {
+    const ap = Math.round((r.apnoeaAt - now) / 1000), ds = Math.round((r.apnoeaAt + r.delay * 1000 - now) / 1000);
+    if (ap > 0) return `Induced ${mmss(el)} · breathing fading, apnoeic in ${ap}s`;
+    return `Induced ${mmss(el)} · apnoeic ${mmss(-ap)} · ${ds > 0 ? 'SpO₂ starts falling in ' + ds + 's' : 'SpO₂ falling'}`;
+  }
+  if (r.phase === 'tube') return `Tube in ${mmss(Math.round((now - r.tPhase) / 1000))} · ventilating ${r.vent}/min, SpO₂ recovering`;
+  if (r.phase === 'oes') return `Oesophageal ${mmss(Math.round((now - r.tPhase) / 1000))} · no CO₂, SpO₂ falling`;
+  if (r.phase === 'bvm') return `Bag-mask ${mmss(Math.round((now - r.tPhase) / 1000))} · partial ventilation`;
+  return '';
+}
+function rsiSection() {
+  const r = C.rsi, seg = (attr, opts, cur) => `<div class="seg">${opts.map(([v, t]) => `<button ${attr}="${v}" class="${String(cur) === String(v) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+  return `<div class="section"><h3>RSI / intubation</h3>
+    <div class="ctrlstat" id="rsiStat" style="font-size:14px">${rsiStatus()}</div>
+    <div class="mut small">Induction drug (sets BP/HR effect automatically – adjust on Vitals any time)</div>
+    ${seg('data-rsidrug', [['propofol', 'Propofol'], ['ketamine', 'Ketamine'], ['thiopentone', 'Thiopent.'], ['etomidate', 'Etomidate']], r.drug)}
+    <div class="mut small">Relaxant (sux stops breathing a bit faster)</div>
+    ${seg('data-rsinmb', [['roc', 'Rocuronium'], ['sux', 'Suxamethonium']], r.nmb)}
+    <div class="mut small">SpO₂ starts falling this long after breathing stops</div>
+    ${seg('data-rsidelay', [[15, '15 s'], [30, '30 s'], [60, '1 min'], [120, '2 min'], [240, '4 min']], r.delay)}
+    ${seg('data-rsispeed', [[1, 'Normal fall'], [2, 'Fast fall (sick/obese/child)']], r.speed)}
+    <div class="bprow" style="grid-template-columns:1fr 50px repeat(2,44px)"><span class="small">Ventilation rate after tube</span><span class="vval" style="font-size:26px">${r.vent}</span>
+      <button data-rsivent="-1">−1</button><button data-rsivent="1">+1</button></div>
+    <button class="primary" data-rsi="induce" style="padding:14px">1 · Induction drugs given</button>
+    <div class="grid2"><button data-rsi="tube" style="padding:14px;background:#14532f;border-color:#22a35a">2 · Tube in ✓</button><button data-rsi="oes" class="danger" style="padding:14px">Tube in oesophagus</button></div>
+    <div class="grid2"><button data-rsi="bvm">Bag-mask ventilating</button><button data-rsi="cancel">Stop automation</button></div>
+    <div class="mut small">Stop automation leaves the numbers where they are and hands control back to you.</div>
+  </div>`;
 }
 function capSection() {
   const k = C.cap;
@@ -3126,8 +3214,10 @@ function renderCtrl(fromLive) {
     h = `<div class="grid2">${vcard('hr', '#3ef07c')}${vcard('spo2', '#31d8ff')}</div>
       <div style="height:8px"></div>${bpcard('nibp')}<div style="height:8px"></div>
       <div class="grid2">${vcard('rr', '#ffe14d')}${vcard('etco2', '#ffe14d')}</div>
-      <div style="height:8px"></div>${capSection()}<div style="height:8px"></div>
+      <div style="height:8px"></div>
       <div class="grid2">${vcard('temp', '#f2f2f2')}${bpcard('abp').replace('vcard wide', 'vcard wide')}</div>`;
+  } else if (C.tab === 'airway') {
+    h = rsiSection() + '<div style="height:8px"></div>' + capSection();
   } else if (C.tab === 'rhythm') {
     h = `<div class="section"><h3>Rhythm</h3><div class="rgrid">${RHYTHMS.map(([k, t, s]) => `<button data-rhythm="${k}" class="${C.rhythm === k ? 'on' : ''}">${t}<small>${s}</small></button>`).join('')}</div>
       <div class="mut small">Rate comes from HR on the Vitals tab (in AF it's the average rate; in complete block it's the escape rate).</div></div>
@@ -3180,6 +3270,33 @@ function paneClick(e) {
   else if (d.preset) applyState(JSON.parse(JSON.stringify(PRESETS[+d.preset].s)));
   else if (d.saved) applyState(loadSaved()[+d.saved].s);
   else if (d.delsaved) { const a = loadSaved(); if (confirm('Delete "' + a[+d.delsaved].name + '"?')) { a.splice(+d.delsaved, 1); storeSaved(a); renderCtrl(); } }
+  else if (d.rsidrug) { C.rsi.drug = d.rsidrug; renderCtrl(); }
+  else if (d.rsinmb) { C.rsi.nmb = d.rsinmb; renderCtrl(); }
+  else if (d.rsidelay) { C.rsi.delay = +d.rsidelay; renderCtrl(); }
+  else if (d.rsispeed) { C.rsi.speed = +d.rsispeed; renderCtrl(); }
+  else if (d.rsivent) { C.rsi.vent = Math.max(4, Math.min(40, C.rsi.vent + Number(d.rsivent))); renderCtrl(); }
+  else if (d.rsi) {
+    const r = C.rsi, a = d.rsi, now = Date.now();
+    if (a === 'induce') {
+      if (r.phase !== 'none' && !confirm('Restart the RSI from induction?')) return;
+      r.phase = 'induced'; r.t0 = now; r.apnoeaAt = now + (r.nmb === 'sux' ? 35 : 55) * 1000;
+      if (!C.show.co2) { C.show.co2 = true; cmd({ c: 'wave', w: 'co2', on: true }); }
+      C.cap.flat = false; C.cap.oes = false;
+      const D = DRUGS[r.drug];
+      ['nibpSys', 'abpSys'].forEach(p => C.v[p] = Math.round(C.v[p] * (1 + D.sys)));
+      ['nibpDia', 'abpDia'].forEach(p => C.v[p] = Math.round(C.v[p] * (1 + D.dia)));
+      C.v.hr = Math.round(C.v.hr * (1 + D.hr)); C.v.rr = 0;
+      cmd({ c: 'rsi', a, drug: r.drug, nmb: r.nmb, delay: r.delay, speed: r.speed, vent: r.vent });
+    } else if (a === 'cancel') { r.phase = 'none'; cmd({ c: 'rsi', a }); }
+    else {
+      if (r.phase === 'none') { r.t0 = now; r.apnoeaAt = now; }
+      r.phase = a; r.tPhase = now; C.cap.flat = false; C.cap.oes = a === 'oes';
+      C.v.rr = a === 'bvm' ? Math.max(6, r.vent - 2) : r.vent;
+      if (!C.show.co2) { C.show.co2 = true; cmd({ c: 'wave', w: 'co2', on: true }); }
+      cmd({ c: 'rsi', a, delay: r.delay, speed: r.speed, vent: r.vent });
+    }
+    renderCtrl();
+  }
   else if (d.capshape) { C.cap.shape = d.capshape; cmd({ c: 'cap', shape: d.capshape }); renderCtrl(); }
   else if (d.capsev) { C.cap.sev = +d.capsev; cmd({ c: 'cap', sev: C.cap.sev }); renderCtrl(); }
   else if (d.capbase) { C.cap.base = Math.max(0, Math.min(5, +(C.cap.base + Number(d.capbase)).toFixed(1))); cmd({ c: 'cap', base: C.cap.base }); renderCtrl(); }
