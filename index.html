@@ -112,6 +112,7 @@ input,select{font:inherit;color:var(--txt);background:#0a1013;border:1px solid v
 .tabs button{font-size:14px;padding:10px 2px}
 .tabs button{padding:10px 4px;font-weight:700}
 .tabs button.on{background:#1b2a33;border-color:#3b5664}
+.dropbtn{padding:13px;font-size:15px;background:#3a1414;border-color:#d33;color:#ffd0d0;text-align:left}
 .skipbtn{padding:13px;font-size:15px;background:#10324a;border-color:#3d9be0;color:#d6ecff;text-align:left}
 .offbanner{padding:10px 12px;border-radius:10px;background:#5a1717;border:1px solid #d33;color:#fff;font-size:14px}
 .ctrlstat{padding:10px 12px;border-radius:10px;background:#0a1013;border:1px solid var(--line)}
@@ -2459,7 +2460,7 @@ var qrcode = function() {
    SETTINGS – paste your Supabase Project URL and anon/publishable key
    here to switch from the temporary relay to Supabase.
    ===================================================================== */
-const VERSION = '2.4';
+const VERSION = '2.5';
 const CONFIG = {
   supabaseUrl: 'https://wsbeztoyaptzlvcqkpxj.supabase.co',
   supabaseKey: 'sb_publishable_Z-g4KbzHKk4zz1OxYCQ-Dg_gdGm0bPC'
@@ -2708,6 +2709,14 @@ function rsiCmd(c) {
     E.lastBreathT = Math.min(E.lastBreathT, now - 30000);
     return;
   }
+  if (c.a === 'dropnow') { // start the desaturation immediately
+    const r = S.rsi;
+    if (r && (r.phase === 'induced' || r.phase === 'oes')) {
+      if (r.phase === 'induced') { finishTrends(); S.cur.rr = 0; E.lastBreathT = Math.min(E.lastBreathT, now - 30000); if (k.fadeStart != null) k.fadeStart = performance.now() - k.fadeDur - 1; }
+      r.apnoeaAt = Math.min(r.apnoeaAt, now - r.delay * 1000); delete S.trends.spo2;
+    } else applyCmd({ c: 'set', p: 'spo2', v: Math.max(60, Math.round(S.cur.spo2) - 15), dur: 20 });
+    return;
+  }
   if (c.a === 'recover') {
     const target = S.rsi ? Math.max(96, S.rsi.preSpo2) : Math.max(96, Math.round(S.cur.spo2));
     delete S.trends.spo2; S.cur.spo2 = target;
@@ -2735,7 +2744,7 @@ function rsiTick(dt) {
   const now = Date.now(), desatting = now >= r.apnoeaAt + r.delay * 1000;
   const stillFalling = r.phase === 'induced' || r.phase === 'oes' || ((r.phase === 'tube' || r.phase === 'bvm') && r.recoverAt && now < r.recoverAt);
   if (desatting && stillFalling && !S.trends.spo2 && r.phase !== 'none') {
-    const s = S.cur.spo2, rate = (s > 90 ? 0.35 : s > 75 ? 0.7 : 0.4) * r.speed;
+    const s = S.cur.spo2, rate = (s > 90 ? 0.6 : s > 75 ? 1.0 : 0.6) * r.speed;
     S.cur.spo2 = Math.max(40, s - rate * dt);
   }
   if ((r.phase === 'tube' || r.phase === 'bvm') && r.recoverAt && now >= r.recoverAt) {
@@ -3389,6 +3398,7 @@ function startController(code) {
       <div id="offBanner" class="offbanner" style="display:none">Not connected – your changes will send when the connection is back.</div>
       <button id="flatBtn" class="flatbtn"></button>
       <button id="skipBtn" class="skipbtn" style="display:none">⏩ <b>Skip – drugs worked, apnoeic now</b></button>
+      <button id="dropBtn" class="dropbtn" style="display:none">⬇ <b>Drop SpO₂ now</b> – add pressure</button>
       <div class="trends" id="trends"></div>
     </div>
     <div id="pane"></div>
@@ -3399,6 +3409,7 @@ function startController(code) {
     if (!C.show.co2) { C.show.co2 = true; cmd({ c: 'wave', w: 'co2', on: true }); }
     cmd({ c: 'cap', flat: C.cap.flat }); renderCtrl();
   };
+  $('#dropBtn').onclick = () => dropNow();
   $('#skipBtn').onclick = () => {
     const r = C.rsi; r.apnoeaAt = Math.min(r.apnoeaAt, Date.now()); C.v.rr = 0;
     cmd({ c: 'rsi', a: 'skip' }); if (C.live) C.live.trends = {}; renderCtrl();
@@ -3459,7 +3470,14 @@ function bpcard(kind) {
   return `<div class="vcard wide" style="--c:${color}"><div class="vhead"><span>${kind === 'nibp' ? 'NIBP (cuff)' : 'Arterial line (ABP)'}</span><span class="live">${isShown(sp) ? live : 'hidden on monitor'}</span></div>${row(sp, 'Sys')}${row(dp, 'Dia')}${extra}</div>`;
 }
 const mmss = s => (s < 0 ? '-' : '') + Math.floor(Math.abs(s) / 60) + ':' + String(Math.abs(s) % 60).padStart(2, '0');
+function dropNow() {
+  const r = C.rsi, now = Date.now();
+  if (r.phase === 'induced' || r.phase === 'oes') { r.apnoeaAt = Math.min(r.apnoeaAt, now - r.delay * 1000); if (C.live) C.live.trends = {}; }
+  else C.v.spo2 = Math.max(60, Math.round((C.live && C.live.cur.spo2) || C.v.spo2) - 15);
+  cmd({ c: 'rsi', a: 'dropnow' }); renderCtrl();
+}
 function updateSkip() {
+  const db = $('#dropBtn'); if (db) db.style.display = C.rsi.phase === 'induced' || C.rsi.phase === 'oes' ? '' : 'none';
   const b = $('#skipBtn'); if (!b) return;
   b.style.display = C.rsi.phase === 'induced' && Date.now() < C.rsi.apnoeaAt ? '' : 'none';
 }
@@ -3486,14 +3504,15 @@ function rsiSection() {
     ${seg('data-rsinmb', [['roc', 'Rocuronium'], ['sux', 'Suxamethonium']], r.nmb)}
     <div class="mut small">SpO₂ starts falling this long after breathing stops</div>
     ${seg('data-rsidelay', [[15, '15 s'], [30, '30 s'], [60, '1 min'], [120, '2 min'], [240, '4 min']], r.delay)}
-    ${seg('data-rsispeed', [[1, 'Normal fall'], [2, 'Fast fall (sick/obese/child)']], r.speed)}
+    <div class="mut small">How fast SpO₂ falls once it starts</div>
+    ${seg('data-rsispeed', [[1, 'Normal'], [2, 'Fast'], [3.5, 'Crash']], r.speed)}
     <div class="bprow" style="grid-template-columns:1fr 50px repeat(2,44px)"><span class="small">Ventilation rate after tube</span><span class="vval" style="font-size:26px">${r.vent}</span>
       <button data-rsivent="-1">−1</button><button data-rsivent="1">+1</button></div>
     <div class="mut small">SpO₂ recovery once ventilated</div>
     ${seg('data-rsirec', [['instant', 'Instant'], ['quick', 'Quick (~15 s)'], ['real', 'Realistic lag']], r.recovery)}
     <button class="primary" data-rsi="induce" style="padding:14px">1 · Induction drugs given</button>
     <div class="grid2"><button data-rsi="tube" style="padding:14px;background:#14532f;border-color:#22a35a">2 · Tube in ✓</button><button data-rsi="oes" class="danger" style="padding:14px">Tube in oesophagus</button></div>
-    <button data-rsi="recover" style="padding:13px;background:#0e3a4a;border-color:#31d8ff;color:#bff3ff"><b>Recover SpO₂ now</b> · jumps straight back up</button>
+    <div class="grid2"><button data-rsi="dropnow" style="padding:13px;background:#3a1414;border-color:#d33;color:#ffd0d0"><b>⬇ Drop SpO₂ now</b><br><span class="small">starts falling straight away</span></button><button data-rsi="recover" style="padding:13px;background:#0e3a4a;border-color:#31d8ff;color:#bff3ff"><b>⬆ Recover SpO₂ now</b><br><span class="small">jumps straight back up</span></button></div>
     <div class="grid2"><button data-rsi="bvm">Bag-mask ventilating</button><button data-rsi="cancel">Stop automation</button></div>
     <div class="mut small">Stop automation leaves the numbers where they are and hands control back to you.</div>
   </div>`;
@@ -3631,6 +3650,7 @@ function paneClick(e) {
       C.v.hr = Math.round(C.v.hr * (1 + D.hr)); C.v.rr = 0;
       cmd({ c: 'rsi', a, drug: r.drug, nmb: r.nmb, delay: r.delay, speed: r.speed, vent: r.vent });
     } else if (a === 'cancel') { r.phase = 'none'; cmd({ c: 'rsi', a }); }
+    else if (a === 'dropnow') { dropNow(); b.textContent = 'SpO₂ dropping ⬇'; setTimeout(renderCtrl, 1200); return; }
     else if (a === 'recover') { C.v.spo2 = 98; cmd({ c: 'rsi', a }); if (r.phase === 'induced' || r.phase === 'oes') r.apnoeaAt = now; b.textContent = 'SpO₂ restored ✓'; setTimeout(renderCtrl, 1200); return; }
     else {
       if (r.phase === 'none') { r.t0 = now; r.apnoeaAt = now; }
