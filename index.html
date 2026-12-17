@@ -58,6 +58,9 @@ input,select{font:inherit;color:var(--txt);background:#0a1013;border:1px solid v
 .pm.bignum .nums{display:grid;grid-template-columns:1fr 1fr;border-left:none}
 .pm.bignum .nb{border-right:1px solid #1a2328}
 .pm.bignum .nb .val,.pm.bignum .nb .val.big{font-size:clamp(64px,15vh,220px)}
+#nb-nbp{cursor:pointer}
+#nb-nbp:active{background:#0e1418}
+.nbpchip{position:absolute;right:10px;bottom:8px;padding:4px 10px;font-size:13px;border-radius:6px;background:#111a1f;color:#cfd8dc}
 .simtag{position:absolute;right:8px;bottom:4px;font-size:10px;letter-spacing:.12em;color:#4d5d64}
 .qrcard{position:fixed;right:18px;top:56px;background:#0d1418;border:1px solid #2a3a42;border-radius:14px;padding:16px;width:260px;display:flex;flex-direction:column;gap:10px;align-items:center;z-index:5;box-shadow:0 10px 40px #000}
 .qrcard .qr{background:#fff;border-radius:10px;padding:8px;width:200px}
@@ -2424,7 +2427,7 @@ var qrcode = function() {
    SETTINGS – paste your Supabase Project URL and anon/publishable key
    here to switch from the temporary relay to Supabase.
    ===================================================================== */
-const VERSION = '2.1';
+const VERSION = '2.2';
 const CONFIG = {
   supabaseUrl: 'https://wsbeztoyaptzlvcqkpxj.supabase.co',
   supabaseKey: 'sb_publishable_Z-g4KbzHKk4zz1OxYCQ-Dg_gdGm0bPC'
@@ -2581,8 +2584,8 @@ function startLanding() {
    ===================================================================== */
 const S = {
   cur: { ...DEFAULT_V }, trends: {}, rhythm: 'sinus', ectopics: 'none',
-  show: { ecg: true, spo2: true, nbp: true, abp: false, rr: true, co2: false, temp: true }, art: { leads: false, probe: false, cpr: false },
-  nibp: { sys: null, dia: null, time: null, measuring: false, mStart: 0, cycle: 0, lastStart: 0, failed: false },
+  show: { ecg: true, spo2: true, nbp: true, abp: false, rr: true, respwave: true, co2: false, temp: true }, art: { leads: false, probe: false, cpr: false },
+  nibp: { sys: null, dia: null, time: null, measuring: false, mStart: 0, cycle: 0, lastStart: 0, failed: false, dur: 20 },
   cap: { shape: 'normal', sev: 2, base: 0, flat: false, oes: null },
   rsi: null,
   label: { bed: 'SIM BED', patient: '' }, layout: 'standard', volume: 1, pulseBeep: true,
@@ -2624,6 +2627,7 @@ function applyCmd(c) {
   else if (c.c === 'reset') resetPatient();
   else if (c.c === 'nibp') startNibp();
   else if (c.c === 'nibpcycle') { S.nibp.cycle = clamp(c.v, 0, 60); S.nibp.lastStart = Date.now(); }
+  else if (c.c === 'nibpdur') S.nibp.dur = clamp(c.v, 2, 90);
   else if (c.c === 'silence') S.silencedUntil = Date.now() + 120000;
   else if (c.c === 'alarmsOn') S.alarmsOn = !!c.v;
   else if (c.c === 'limits' && c.limits) { for (const k in c.limits) if (S.limits[k]) S.limits[k] = c.limits[k].map(Number); updateLimitLabels(); }
@@ -2639,7 +2643,7 @@ function resetPatient() {
   S.cur = { ...DEFAULT_V }; S.trends = {}; setRhythm('sinus'); S.ectopics = 'none';
   S.art = { leads: false, probe: false, cpr: false };
   S.cap = { shape: 'normal', sev: 2, base: 0, flat: false, oes: null }; S.rsi = null;
-  S.nibp = { sys: null, dia: null, time: null, measuring: false, mStart: 0, cycle: S.nibp.cycle, lastStart: Date.now(), failed: false };
+  S.nibp = { sys: null, dia: null, time: null, measuring: false, mStart: 0, cycle: S.nibp.cycle, lastStart: Date.now(), failed: false, dur: S.nibp.dur };
   S.alarmsOn = true; S.silencedUntil = 0; S.limits = JSON.parse(JSON.stringify(DEFAULT_LIMITS)); updateLimitLabels();
   E.lastBreathT = Date.now(); E.measEt = DEFAULT_V.etco2;
 }
@@ -2713,8 +2717,9 @@ function tickNibp() {
   if (n.cycle > 0 && !n.measuring && Date.now() - n.lastStart > n.cycle * 60000) startNibp();
   if (!n.measuring) return null;
   const el = (Date.now() - n.mStart) / 1000, peak = Math.max(S.cur.nibpSys, 120) + 30;
-  if (el < 3) return Math.round(peak * el / 3);
-  if (el < 11) return Math.round(peak - (peak - Math.max(0, S.cur.nibpDia - 15)) * (el - 3) / 8);
+  const D = Math.max(2, n.dur || 20), up = D * 0.27;
+  if (el < up) return Math.round(peak * el / up);
+  if (el < D) return Math.round(peak - (peak - Math.max(0, S.cur.nibpDia - 15)) * (el - up) / (D - up));
   n.measuring = false; n.time = new Date();
   if (!PERFUSING(S.rhythm) || S.cur.nibpSys < 40) { n.failed = true; n.sys = n.dia = null; }
   else { n.sys = Math.round(S.cur.nibpSys + (Math.random() * 4 - 2)); n.dia = Math.round(S.cur.nibpDia + (Math.random() * 4 - 2)); }
@@ -3010,7 +3015,7 @@ let cv, ctx, W = 0, H = 0, x = 0, lanes = [], lastFrame = 0, prev = {};
 const SAVE_KEYS = ['cur', 'rhythm', 'ectopics', 'show', 'art', 'label', 'layout', 'volume', 'pulseBeep', 'limits', 'alarmsOn'];
 function saveMonitor(code) {
   try {
-    const o = { t: Date.now(), nibpCycle: S.nibp.cycle, cap: { shape: S.cap.shape, sev: S.cap.sev, base: S.cap.base, flat: S.cap.flat } };
+    const o = { t: Date.now(), nibpCycle: S.nibp.cycle, nibpDur: S.nibp.dur, cap: { shape: S.cap.shape, sev: S.cap.sev, base: S.cap.base, flat: S.cap.flat } };
     SAVE_KEYS.forEach(k => o[k] = S[k]);
     for (const p in S.trends) o.cur = { ...o.cur, [p]: S.trends[p].to }; // a refresh lands on where changes were heading
     localStorage.setItem('simlink_mon_' + code, JSON.stringify(o));
@@ -3023,7 +3028,7 @@ function restoreMonitor(code) {
     SAVE_KEYS.forEach(k => { if (o[k] != null) S[k] = (typeof o[k] === 'object' && !Array.isArray(o[k])) ? { ...S[k], ...o[k] } : o[k]; });
     if (o.rhythm) { const r = o.rhythm; S.rhythm = 'sinus'; setRhythm(r); }
     if (o.cap) Object.assign(S.cap, o.cap);
-    S.nibp.cycle = o.nibpCycle || 0;
+    S.nibp.cycle = o.nibpCycle || 0; if (o.nibpDur) S.nibp.dur = o.nibpDur;
     return true;
   } catch (_) { return false; }
 }
@@ -3086,7 +3091,7 @@ function snapshot() {
   const now = performance.now(), tr = {};
   for (const p in S.trends) { const t = S.trends[p]; tr[p] = { to: t.to, left: Math.max(0, Math.round((t.dur - (now - t.start)) / 1000)) }; }
   const cur = {}; for (const p in S.cur) cur[p] = +Number(S.cur[p]).toFixed(PARAMS[p].dec);
-  return { cur, trends: tr, rhythm: S.rhythm, ectopics: S.ectopics, show: S.show, art: S.art, cap: { shape: S.cap.shape, sev: S.cap.sev, base: S.cap.base, flat: S.cap.flat, oes: S.cap.oes != null }, nibp: { sys: S.nibp.sys, dia: S.nibp.dia, measuring: S.nibp.measuring, cycle: S.nibp.cycle }, rsi: S.rsi ? { phase: S.rsi.phase, since: Math.round((Date.now() - S.rsi.t0) / 1000), apnoeaIn: Math.round((S.rsi.apnoeaAt - Date.now()) / 1000) } : null, alarmsOn: S.alarmsOn, limits: S.limits, label: S.label, layout: S.layout, volume: S.volume, pulseBeep: S.pulseBeep };
+  return { cur, trends: tr, rhythm: S.rhythm, ectopics: S.ectopics, show: S.show, art: S.art, cap: { shape: S.cap.shape, sev: S.cap.sev, base: S.cap.base, flat: S.cap.flat, oes: S.cap.oes != null }, nibp: { sys: S.nibp.sys, dia: S.nibp.dia, measuring: S.nibp.measuring, cycle: S.nibp.cycle, dur: S.nibp.dur }, rsi: S.rsi ? { phase: S.rsi.phase, since: Math.round((Date.now() - S.rsi.t0) / 1000), apnoeaIn: Math.round((S.rsi.apnoeaAt - Date.now()) / 1000) } : null, alarmsOn: S.alarmsOn, limits: S.limits, label: S.label, layout: S.layout, volume: S.volume, pulseBeep: S.pulseBeep };
 }
 function sendState() { if (relay) relay.send({ type: 'state', ...snapshot() }); }
 let ssTimer = null;
@@ -3099,7 +3104,7 @@ function layoutMonitor() {
   if (sh.spo2) lanes.push({ id: 'pleth', label: 'Pleth', unit: '', color: '#31d8ff', min: -0.05, max: 1.25 });
   if (sh.abp) lanes.push({ id: 'abp', label: 'ABP', unit: '0–160 mmHg', color: '#ff4b4b', min: 0, max: 165 });
   if (sh.co2) lanes.push({ id: 'co2', label: 'CO₂', unit: '0–10 kPa · 6.25 mm/s', color: '#ffe14d', min: -0.2, max: 10, f: 0.25 });
-  if (sh.rr) lanes.push({ id: 'resp', label: 'Resp', unit: '6.25 mm/s', color: '#ffe14d', min: -0.15, max: 1.3, f: 0.25 });
+  if (sh.rr && sh.respwave) lanes.push({ id: 'resp', label: 'Resp', unit: '6.25 mm/s', color: '#ffe14d', min: -0.15, max: 1.3, f: 0.25 });
   const dpr = window.devicePixelRatio || 1;
   W = cv.clientWidth; H = cv.clientHeight;
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
@@ -3122,9 +3127,18 @@ function layoutMonitor() {
   $('#nums').innerHTML = nums;
   $('#nums').style.display = nums ? '' : 'none';
   let foot = '';
-  if (sh.nbp) foot += `<div class="nb c-nbp" id="nb-nbp"><div class="lab"><span>NBP <span class="small">mmHg</span></span><span class="lim" id="lim-nbp"></span></div><div class="val" id="v-nbp"></div><div class="sub" id="v-nbpt"></div></div>`;
+  if (sh.nbp) foot += `<div class="nb c-nbp" id="nb-nbp"><div class="lab"><span>NBP <span class="small">mmHg</span></span><span class="lim" id="lim-nbp"></span></div><div class="val" id="v-nbp"></div><div class="sub" id="v-nbpt"></div><button class="nbpchip" id="nbpAuto"></button></div>`;
   if (sh.temp) foot += `<div class="nb c-temp" id="nb-temp"><div class="lab"><span>Temp <span class="small">°C</span></span><span class="lim" id="lim-temp"></span></div><div class="val" id="v-temp"></div></div>`;
   $('#foot').innerHTML = foot;
+  const nbBox = $('#nb-nbp');
+  if (nbBox) {
+    nbBox.onclick = () => { startNibp(); sendStateSoon(); };
+    $('#nbpAuto').onclick = e => {
+      e.stopPropagation();
+      const opts = [0, 1, 3, 5, 15], i = opts.indexOf(S.nibp.cycle);
+      S.nibp.cycle = opts[(i + 1) % opts.length]; S.nibp.lastStart = Date.now(); sendStateSoon(); uiTick();
+    };
+  }
   $('#foot').style.gridTemplateColumns = sh.nbp && sh.temp ? '2fr 1fr' : '1fr';
   $('#foot').style.display = foot ? '' : 'none';
   $('.pm').style.gridTemplateRows = foot ? '42px 1fr 22%' : '42px 1fr';
@@ -3153,12 +3167,13 @@ function uiTick() {
   set('v-temp', fmt('temp', c.temp));
   rsiTick(0.25);
   const cuff = tickNibp();
+  set('nbpAuto', S.nibp.cycle ? 'Auto ' + S.nibp.cycle + ' min ▸' : 'Auto off ▸');
   if (cuff != null) { set('v-nbp', '<span style="font-size:.55em">Measuring… ' + cuff + '</span>'); set('v-nbpt', 'Cuff inflating/deflating'); }
-  else if (S.nibp.failed) { set('v-nbp', '-?-/-?-'); set('v-nbpt', 'Measurement failed'); }
+  else if (S.nibp.failed) { set('v-nbp', '-?-/-?-'); set('v-nbpt', 'Measurement failed · tap to retry'); }
   else if (S.nibp.sys != null) {
     set('v-nbp', S.nibp.sys + '/' + S.nibp.dia + ' <span style="font-size:.55em">(' + Math.round(S.nibp.dia + (S.nibp.sys - S.nibp.dia) / 3) + ')</span>');
-    set('v-nbpt', S.nibp.time.toTimeString().slice(0, 5) + (S.nibp.cycle ? ' · Auto ' + S.nibp.cycle + ' min' : ' · Manual'));
-  } else { set('v-nbp', '-?-/-?-'); set('v-nbpt', S.nibp.cycle ? 'Auto ' + S.nibp.cycle + ' min' : 'Manual'); }
+    set('v-nbpt', S.nibp.time.toTimeString().slice(0, 5) + ' · tap to measure');
+  } else { set('v-nbp', '-?-/-?-'); set('v-nbpt', 'Tap to measure'); }
   set('clock', new Date().toTimeString().slice(0, 5));
   // alarms
   const al = activeAlarms();
@@ -3210,8 +3225,8 @@ function frame(now) {
    PHONE CONTROLLER
    ===================================================================== */
 const C = {
-  v: { ...DEFAULT_V }, rhythm: 'sinus', ectopics: 'none', show: { ecg: true, spo2: true, nbp: true, abp: false, rr: true, co2: false, temp: true },
-  art: { leads: false, probe: false, cpr: false }, cap: { shape: 'normal', sev: 2, base: 0, flat: false, oes: false }, nibpCycle: 0, alarmsOn: true, limits: JSON.parse(JSON.stringify(DEFAULT_LIMITS)),
+  v: { ...DEFAULT_V }, rhythm: 'sinus', ectopics: 'none', show: { ecg: true, spo2: true, nbp: true, abp: false, rr: true, respwave: true, co2: false, temp: true },
+  art: { leads: false, probe: false, cpr: false }, cap: { shape: 'normal', sev: 2, base: 0, flat: false, oes: false }, nibpCycle: 0, nibpDur: 20, alarmsOn: true, limits: JSON.parse(JSON.stringify(DEFAULT_LIMITS)),
   label: { bed: 'SIM BED', patient: '' }, layout: 'standard', volume: 1, pulseBeep: true,
   rsi: { drug: 'propofol', nmb: 'roc', delay: 30, speed: 1, vent: 12, recovery: 'quick', phase: 'none', t0: 0, apnoeaAt: 0 },
   trans: 0, tab: 'vitals', live: null, monSeen: 0, touched: false, code: ''
@@ -3259,6 +3274,7 @@ function startController(code) {
   relay = makeRelay(code, m => {
     if (m.type !== 'state') return;
     C.monSeen = Date.now(); C.live = m;
+    if (m.nibp) { C.nibpCycle = m.nibp.cycle; if (m.nibp.dur) C.nibpDur = m.nibp.dur; }
     if (!C.touched) {
       Object.assign(C.v, m.cur); C.rhythm = m.rhythm; C.ectopics = m.ectopics; C.show = { ...m.show }; if (m.cap) C.cap = { ...m.cap }; if (m.rsi) { C.rsi.phase = m.rsi.phase; C.rsi.t0 = Date.now() - m.rsi.since * 1000; C.rsi.apnoeaAt = Date.now() + m.rsi.apnoeaIn * 1000; C.rsi.tPhase = C.rsi.t0; } C.art = { ...m.art };
       C.nibpCycle = m.nibp.cycle; C.alarmsOn = m.alarmsOn; C.limits = JSON.parse(JSON.stringify(m.limits));
@@ -3299,6 +3315,8 @@ function bpcard(kind) {
   const extra = kind === 'nibp'
     ? `<div class="grid2"><button class="primary" data-act="nibp">Take NIBP now</button>
        <select data-sel="nibpCycle">${[[0, 'Auto: off'], [1, 'Auto: every 1 min'], [3, 'Every 3 min'], [5, 'Every 5 min'], [15, 'Every 15 min']].map(([v, t]) => `<option value="${v}" ${C.nibpCycle == v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+       <div class="limrow" style="grid-template-columns:1fr 150px;color:var(--txt)"><span class="small">Time for a reading to appear</span><select data-sel="nibpDur">${[[3, 'Almost instant (3 s)'], [10, '10 s'], [20, '20 s'], [30, '30 s'], [40, '40 s (realistic)'], [60, '60 s']].map(([v, t]) => `<option value="${v}" ${C.nibpDur == v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+       <div class="mut small">Learners can also tap the NBP box on the monitor to take a reading, and its "Auto" button to change the interval.</div>
        <div class="mut small">Patient's actual BP. It shows on the monitor at the next cuff reading.</div>`
     : `<div class="mut small">${C.show.abp ? 'Arterial line is showing.' : 'Turn on the arterial line in the Monitor tab to show it.'}</div>`;
   return `<div class="vcard wide" style="--c:${color}"><div class="vhead"><span>${kind === 'nibp' ? 'NIBP (cuff)' : 'Arterial line (ABP)'}</span><span class="live">${isShown(sp) ? live : 'hidden on monitor'}</span></div>${row(sp, 'Sys')}${row(dp, 'Dia')}${extra}</div>`;
@@ -3398,7 +3416,7 @@ function renderCtrl(fromLive) {
       <div class="mut small">Volume</div>${seg2('data-volume', [[0, 'Off'], [0.3, 'Low'], [0.65, 'Medium'], [1, 'High']], C.volume)}
       ${tg('x', C.pulseBeep ? 'Pulse beep on' : 'Pulse beep off', C.pulseBeep, 'data-pulsebeep')}
     </div><div style="height:8px"></div>
-    <div class="section"><h3>Shown on the monitor</h3><div class="mut small">Turn off anything the patient isn't connected to. Hidden items don't alarm.</div><div class="rgrid">${[['ecg', 'ECG + HR'], ['spo2', 'SpO₂ + pleth'], ['nbp', 'NIBP (cuff)'], ['rr', 'Resp + RR'], ['temp', 'Temp'], ['co2', 'EtCO₂ + capnography'], ['abp', 'Arterial line']].map(([k, t]) => tg(k, t, C.show[k], 'data-wave')).join('')}</div></div>
+    <div class="section"><h3>Shown on the monitor</h3><div class="mut small">Turn off anything the patient isn't connected to. Hidden items don't alarm.</div><div class="rgrid">${[['ecg', 'ECG + HR'], ['spo2', 'SpO₂ + pleth'], ['nbp', 'NIBP (cuff)'], ['rr', 'RR number'], ['respwave', 'Resp waveform'], ['temp', 'Temp'], ['co2', 'EtCO₂ + capnography'], ['abp', 'Arterial line']].map(([k, t]) => tg(k, t, C.show[k], 'data-wave')).join('')}</div></div>
       <div style="height:8px"></div>
       <div class="section"><h3>Artefacts</h3><div class="seg">${tg('leads', 'Leads off', C.art.leads, 'data-art')}${tg('probe', 'SpO₂ probe off', C.art.probe, 'data-art')}${tg('cpr', 'CPR', C.art.cpr, 'data-art')}</div>
       <div class="mut small">CPR adds compression artefact to the ECG, pleth and ABP. Set EtCO₂ yourself (e.g. 1.5–2.5 kPa for good CPR).</div></div>
@@ -3504,6 +3522,7 @@ function paneChange(e) {
   const t = e.target;
   if (t.dataset.label) { C.label[t.dataset.label] = t.value; cmd({ c: 'label', [t.dataset.label]: t.value }); return; }
   if (t.dataset.sel === 'nibpCycle') { C.nibpCycle = +t.value; cmd({ c: 'nibpcycle', v: C.nibpCycle }); }
+  if (t.dataset.sel === 'nibpDur') { C.nibpDur = +t.value; cmd({ c: 'nibpdur', v: C.nibpDur }); }
 }
 
 /* ---------- route ---------- */
