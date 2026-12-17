@@ -44,6 +44,11 @@ input,select{font:inherit;color:var(--txt);background:#0a1013;border:1px solid v
 .wcol .waves{flex:1}
 .nbpstrip{height:21%;min-height:84px;border-top:1px solid #1a2328;position:relative;cursor:pointer;color:var(--nbp);padding:4px 12px;display:flex;flex-direction:column;justify-content:center}
 .nbpstrip:active{background:#120a0a}
+.nbpstrip{flex-direction:row!important;align-items:center;gap:18px}
+.nbpmain{flex:0 0 auto;display:flex;flex-direction:column;justify-content:center}
+.nbplist{flex:1;align-self:stretch;display:flex;flex-direction:column;justify-content:flex-start;padding:6px 0 30px;font-size:clamp(13px,2vh,20px);font-variant-numeric:tabular-nums;line-height:1.35;overflow:hidden;border-left:1px solid #2a1515;padding-left:14px}
+.nbplist .row{display:flex;gap:14px;white-space:nowrap}
+.nbplist .row .tm{opacity:.75;min-width:3.2em}
 .nbpstrip .val{font-size:clamp(34px,7vh,100px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 .side{display:flex;flex-direction:column;border-left:1px solid #1a2328;min-height:0}
 .ptname{color:#cfd8dc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:22%}
@@ -2454,7 +2459,7 @@ var qrcode = function() {
    SETTINGS – paste your Supabase Project URL and anon/publishable key
    here to switch from the temporary relay to Supabase.
    ===================================================================== */
-const VERSION = '2.3';
+const VERSION = '2.4';
 const CONFIG = {
   supabaseUrl: 'https://wsbeztoyaptzlvcqkpxj.supabase.co',
   supabaseKey: 'sb_publishable_Z-g4KbzHKk4zz1OxYCQ-Dg_gdGm0bPC'
@@ -3210,8 +3215,9 @@ function layoutMonitor() {
   // NBP strip under the waves (red, tap to measure)
   const strip = $('#nbpStrip');
   strip.style.display = sh.nbp ? '' : 'none';
-  strip.innerHTML = `<div class="lab" style="font-size:15px;font-weight:700;display:flex;gap:14px;align-items:baseline">NBP <span class="small" style="font-weight:400">mmHg</span><span class="lim" id="lim-nbp" style="font-size:11px;font-weight:400;opacity:.8"></span></div>
-    <div class="val" id="v-nbp"></div><div class="sub" id="v-nbpt" style="font-size:14px"></div><button class="nbpchip" id="nbpAuto"></button>`;
+  strip.innerHTML = `<div class="nbpmain"><div class="lab" style="font-size:15px;font-weight:700;display:flex;gap:14px;align-items:baseline">NBP <span class="small" style="font-weight:400">mmHg</span><span class="lim" id="lim-nbp" style="font-size:11px;font-weight:400;opacity:.8"></span></div>
+    <div class="val" id="v-nbp"></div><div class="sub" id="v-nbpt" style="font-size:14px"></div></div>
+    <div class="nbplist" id="nbpList"></div><button class="nbpchip" id="nbpAuto"></button>`;
   strip.onclick = () => { startNibp(); sendStateSoon(); uiTick(); };
   $('#nbpAuto').onclick = e => {
     e.stopPropagation();
@@ -3288,6 +3294,10 @@ function uiTick() {
     set('v-nbp', S.nibp.sys + '/' + S.nibp.dia + ' <span style="font-size:.6em">(' + Math.round(S.nibp.dia + (S.nibp.sys - S.nibp.dia) / 3) + ')</span>');
     set('v-nbpt', S.nibp.time.toTimeString().slice(0, 5) + ' · tap to measure');
   } else { set('v-nbp', '-?-/-?-'); set('v-nbpt', 'Tap to measure'); }
+  // on-screen list of previous readings (newest first), like the real monitor
+  set('nbpList', S.nibpHist.slice(0, 6).map(r => r.failed
+    ? `<div class="row"><span class="tm">${hhmm(r.t)}</span><span>-?-/-?-</span></div>`
+    : `<div class="row"><span class="tm">${hhmm(r.t)}</span><span>${r.sys}/${r.dia} (${Math.round(r.dia + (r.sys - r.dia) / 3)})</span></div>`).join(''));
   const now = new Date();
   set('clock', now.getDate() + ' ' + now.toLocaleString('en-GB', { month: 'short' }) + ' ' + now.getFullYear() + '  ' + now.toTimeString().slice(0, 5));
   set('ptName', '👤 ' + esc(S.label.patient || 'Not admitted'));
