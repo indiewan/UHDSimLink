@@ -108,7 +108,44 @@ input,select{font:inherit;color:var(--txt);background:#0a1013;border:1px solid v
 .sticky{position:sticky;top:0;z-index:3;background:var(--bg);padding:6px 0;display:flex;flex-direction:column;gap:8px}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
 .seg button{padding:9px 4px;font-size:14px}
-.tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.tabs{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+/* pump */
+.pumpwrap{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#1b2126;padding:12px}
+.pump{width:min(1000px,98vw);background:linear-gradient(#f5f6f7,#d6dadd);border-radius:26px;padding:16px 18px 20px;display:grid;grid-template-columns:1fr 270px;gap:16px;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+.pleds{grid-column:1/3;display:flex;align-items:center;gap:10px}
+.pled{width:16px;height:16px;border-radius:50%;background:#9aa1a6;border:1px solid #7d858a}
+.pled.g{background:#22c55e;box-shadow:0 0 10px #22c55e}.pled.y{background:#facc15;box-shadow:0 0 10px #facc15}.pled.r{background:#ef4444;box-shadow:0 0 12px #ef4444;animation:blink 1s steps(2) infinite}
+.pname{margin-left:auto;color:#5b656c;font-weight:700;letter-spacing:.12em;font-size:13px}
+.pscreen{background:#0a0e13;border-radius:12px;min-height:340px;display:flex;flex-direction:column;color:#f2f5f7;overflow:hidden;border:3px solid #2a3137;font-family:Arial,Helvetica,sans-serif}
+.pbar{padding:10px 16px;font-weight:700;font-size:22px;min-height:48px}
+.pbar.prog{background:#3b4a57}.pbar.run{background:#15803d}.pbar.blue{background:#1d4ed8}.pbar.yellow{background:#facc15;color:#111}.pbar.red{background:#dc2626}
+.pbar.blink{animation:blink 1s steps(2) infinite}
+.pmain{flex:1;padding:14px 20px;display:flex;flex-direction:column;justify-content:center;gap:8px}
+.pbig{font-size:64px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.psub{font-size:20px;color:#c8d1d8}
+.pq{font-size:15px;color:#8fa0ab;margin-left:6px}
+.punit{font-size:24px;font-weight:400;color:#c8d1d8;margin-left:8px}
+.pedit{font-size:62px;font-weight:700;font-variant-numeric:tabular-nums;display:flex;align-items:baseline}
+.pdig{padding:0 4px;border-bottom:4px solid transparent}.pdig.cur{background:#f2f5f7;color:#0a0e13;border-radius:4px}
+.pdot{padding:0 2px}
+.pmenu div{font-size:24px;padding:8px 12px;border-radius:6px}.pmenu div.sel{background:#f2f5f7;color:#0a0e13}
+.pmenu div.sel .pq{color:#3b4a57}
+.phint{padding:8px 16px;font-size:15px;color:#8fa0ab;border-top:1px solid #1f2830;min-height:36px}
+.poff{flex:1;display:flex;align-items:center;justify-content:center;color:#4a555d;font-size:22px}
+.psyr{height:14px;border-radius:7px;background:#1f2830;overflow:hidden;margin-top:6px}.psyr div{height:100%;background:#38bdf8}
+.pkeys{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;align-content:center}
+.pk{height:72px;border-radius:16px;border:1px solid #9aa3ab;background:linear-gradient(#ffffff,#e1e5e8);color:#1d2328;font-size:22px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 3px 0 #a9b1b7}
+.pk small{font-size:11px;font-weight:400;color:#4b555c}
+.pk:active{transform:translateY(2px);box-shadow:0 1px 0 #a9b1b7}
+.pk.green{background:linear-gradient(#22c55e,#15803d);color:#fff;border-color:#15803d}.pk.green small{color:#dcfce7}
+.pfoot{color:#7d8a93;font-size:12px;text-align:center}
+@media (max-width:760px){.pump{grid-template-columns:1fr}.pleds{grid-column:1}}
+.pcard{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.pcard .ptop{display:flex;justify-content:space-between;align-items:center;font-weight:700}
+.pstat{font-size:12px;padding:4px 8px;border-radius:999px;background:#1f2c33}
+.pstat.run{background:#14532f}.pstat.red{background:#7f1d1d}.pstat.yellow{background:#713f12}.pstat.blue{background:#1e3a8a}
+.plog{font-size:12px;color:var(--mut);max-height:160px;overflow:auto;border-top:1px solid var(--line);padding-top:6px}
+.plog div{padding:2px 0}
 .tabs button{font-size:14px;padding:10px 2px}
 .tabs button{padding:10px 4px;font-weight:700}
 .tabs button.on{background:#1b2a33;border-color:#3b5664}
@@ -2460,7 +2497,7 @@ var qrcode = function() {
    SETTINGS – paste your Supabase Project URL and anon/publishable key
    here to switch from the temporary relay to Supabase.
    ===================================================================== */
-const VERSION = '2.5';
+const VERSION = '2.6';
 const CONFIG = {
   supabaseUrl: 'https://wsbeztoyaptzlvcqkpxj.supabase.co',
   supabaseKey: 'sb_publishable_Z-g4KbzHKk4zz1OxYCQ-Dg_gdGm0bPC'
@@ -2597,6 +2634,10 @@ function startLanding() {
     <h1>SimLink <span class="mut small">v${VERSION}</span></h1>
     <p class="mut">Simulated patient monitor for training, controlled from a phone. Not a medical device. No real patient data.</p>
     <div class="box"><strong>On the screen that will be the monitor</strong><button class="primary" id="goMon">Start monitor on this screen</button></div>
+    <div class="box"><strong>Infusion pump screen (tablet)</strong>
+      <div class="mut small">Joins a running sim. Easiest: scan the QR code on the faculty phone's Pumps tab. Or type the monitor's code:</div>
+      <input id="pumpCode" placeholder="Monitor code" autocapitalize="characters" autocomplete="off">
+      <button id="goPump">Open pump</button></div>
     <div class="box" id="offBox"><strong>No internet here?</strong>
       <div class="mut small">Runs the monitor and the controls on this one laptop (put the monitor window on an external screen or TV). Works offline once this page has been opened here at least once.</div>
       <button id="goOffline">Offline mode – this laptop only</button></div>
@@ -2607,6 +2648,7 @@ function startLanding() {
   const lp = LOCAL ? '&local=1' : '';
   $('#goMon').onclick = () => location.search = '?m=' + rid(6) + lp;
   $('#goOffline').onclick = () => location.search = '?m=' + rid(6) + '&local=1';
+  $('#goPump').onclick = () => { const c = cleanCode($('#pumpCode').value); if (c.length >= 4) location.search = '?pump=' + c + lp; };
   if (!navigator.onLine) $('#offBox').style.borderColor = '#ffb020';
   const join = () => { const c = cleanCode($('#codeIn').value); if (c.length >= 4) location.search = '?c=' + c + lp; };
   $('#goCtrl').onclick = join; $('#codeIn').onkeydown = e => { if (e.key === 'Enter') join(); };
@@ -3375,7 +3417,7 @@ const C = {
   art: { leads: false, probe: false, cpr: false }, cap: { shape: 'normal', sev: 2, base: 0, flat: false, oes: false }, nibpCycle: 0, nibpDur: 20, alarmsOn: true, limits: JSON.parse(JSON.stringify(DEFAULT_LIMITS)),
   label: { bed: 'SIM BED', patient: '' }, layout: 'standard', volume: 1, pulseBeep: true, keys: true, rhythmLabel: false,
   rsi: { drug: 'propofol', nmb: 'roc', delay: 30, speed: 1, vent: 12, recovery: 'quick', phase: 'none', t0: 0, apnoeaAt: 0 },
-  trans: 0, tab: 'vitals', live: null, monSeen: 0, touched: false, code: ''
+  pumps: {}, trans: 0, tab: 'vitals', live: null, monSeen: 0, touched: false, code: ''
 };
 let outbox = [], obTimer = null;
 function cmd(c) {
@@ -3394,7 +3436,7 @@ function startController(code) {
     <div class="sticky">
       <div><div class="mut small" style="margin-bottom:4px">Apply changes</div>
         <div class="seg" id="transSeg">${[[0, 'Instantly'], [30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min']].map(([v, t]) => `<button data-trans="${v}">${t}</button>`).join('')}</div></div>
-      <div class="tabs" id="tabs">${[['vitals', 'Vitals'], ['airway', 'Airway'], ['rhythm', 'Rhythm'], ['monitor', 'Monitor'], ['states', 'States']].map(([v, t]) => `<button data-tab="${v}">${t}</button>`).join('')}</div>
+      <div class="tabs" id="tabs">${[['vitals', 'Vitals'], ['airway', 'Airway'], ['rhythm', 'Rhythm'], ['pumps', 'Pumps'], ['monitor', 'Monitor'], ['states', 'States']].map(([v, t]) => `<button data-tab="${v}">${t}</button>`).join('')}</div>
       <div id="offBanner" class="offbanner" style="display:none">Not connected – your changes will send when the connection is back.</div>
       <button id="flatBtn" class="flatbtn"></button>
       <button id="skipBtn" class="skipbtn" style="display:none">⏩ <b>Skip – drugs worked, apnoeic now</b></button>
@@ -3420,6 +3462,7 @@ function startController(code) {
   $('#trends').onclick = e => { if (e.target.closest('[data-finish]')) { cmd({ c: 'finish' }); if (C.live) C.live.trends = {}; renderCtrl(); return; } const b = e.target.closest('[data-cancel]'); if (b && C.live) { const ps = b.dataset.cancel === '*' ? Object.keys(C.live.trends) : [b.dataset.cancel]; ps.forEach(p => { const v = C.live.cur[p]; C.v[p] = v; cmd({ c: 'set', p, v, dur: 0 }); delete C.live.trends[p]; }); renderCtrl(); } };
 
   relay = makeRelay(code, m => {
+    if (m.type === 'pump' && m.id && m.st) { const first = !C.pumps[m.id]; C.pumps[m.id] = { st: m.st, seen: Date.now() }; if (C.tab === 'pumps' || first) renderCtrl(true); return; }
     if (m.type !== 'state') return;
     C.monSeen = Date.now(); C.live = m;
     if (m.nibp) { C.nibpCycle = m.nibp.cycle; if (m.nibp.dur) C.nibpDur = m.nibp.dur; }
@@ -3517,6 +3560,32 @@ function rsiSection() {
     <div class="mut small">Stop automation leaves the numbers where they are and hands control back to you.</div>
   </div>`;
 }
+function pumpsSection() {
+  const url = BASE + '?pump=' + C.code + (LOCAL ? '&local=1' : '');
+  let qr = ''; try { const q = qrcode(0, 'M'); q.addData(url); q.make(); qr = q.createSvgTag({ cellSize: 3, margin: 2, scalable: true }); } catch (_) {}
+  const ids = Object.keys(C.pumps).sort();
+  const cards = ids.map(id => {
+    const p = C.pumps[id], st = p.st, stale = Date.now() - p.seen > 20000;
+    const cls = st.alarm ? (st.alarm.ack ? 'blue' : st.alarm.lvl) : st.running ? 'run' : st.power ? 'blue' : '';
+    const status = stale ? 'not seen recently' : st.alarm ? (st.alarm.ack ? '✓ ' : '') + st.alarm.text : st.running ? 'Running' : st.power ? (st.scr === 'paused' ? 'Paused' : st.scr === 'ready' ? 'Ready, not started' : 'Being programmed') : 'Switched off';
+    const prog = st.dose ? `${esc(st.drug)} <span class="mut small">${esc(st.label)}</span><div style="font-size:22px;font-weight:700">${st.unit === 'ml/h' ? Number(st.rate).toFixed(1) : Number(st.dose).toFixed(st.dp)} ${esc(st.unit)}</div><div class="mut small">${Number(st.rate).toFixed(1)} ml/h${st.kg ? ' · ' + st.kg + ' kg' : ''} · infused ${Number(st.infused).toFixed(1)} of ${st.syr} ml${st.minsLeft != null ? ' · ' + st.minsLeft + ' min left' : ''}</div>` : '<div class="mut small">Nothing programmed yet</div>';
+    return `<div class="pcard"><div class="ptop"><span>Pump ${esc(id)}</span><span class="pstat ${cls}">${esc(status)}</span></div>${prog}
+      <div class="grid2">
+        <button data-pump="${id}:occl" class="${st.occl ? 'on' : ''}">${st.occl ? '✓ Occlusion on' : 'Occlusion'}</button>
+        <button data-pump="${id}:nearempty">Nearly empty</button>
+        <button data-pump="${id}:empty">Empty now</button>
+        <button data-pump="${id}:batt" class="${st.battLow ? 'on' : ''}">${st.battLow ? '✓ Battery low' : 'Battery low'}</button>
+      </div>
+      <div class="mut small">Occlusion stays until you turn it off here; learners then restart the pump.</div>
+      <div class="plog">${st.log && st.log.length ? st.log.map(l => `<div>${new Date(l.t).toTimeString().slice(0, 5)} · ${esc(l.text)}</div>`).join('') : 'No actions yet'}</div>
+      <button class="danger" data-pump="${id}:reset">Reset Pump ${esc(id)}</button></div>`;
+  }).join('<div style="height:8px"></div>');
+  return `<div class="section"><h3>Add a pump</h3>
+    <div class="mut small">On the tablet or laptop that will be the pump, scan this or open the link, then pick Pump A, B or C.</div>
+    <div style="display:flex;gap:12px;align-items:center"><div style="background:#fff;border-radius:8px;padding:6px;width:120px;flex:0 0 auto">${qr}</div><div class="small" style="word-break:break-all">${esc(url)}</div></div></div>
+    <div style="height:8px"></div>${cards || '<div class="mut small" style="padding:8px">No pumps connected yet.</div>'}
+    <div class="mut small" style="padding:8px 2px">The pump log is a neutral record for the debrief. The drug library is illustrative and for simulation only.</div>`;
+}
 function capSection() {
   const k = C.cap;
   return `<div class="section" style="color:#ffe14d"><h3>Capnography</h3>
@@ -3552,6 +3621,8 @@ function renderCtrl(fromLive) {
       <div class="grid2">${vcard('rr', '#ffe14d')}${vcard('etco2', '#ffe14d')}</div>
       <div style="height:8px"></div>
       <div class="grid2">${vcard('temp', '#f2f2f2')}${bpcard('abp').replace('vcard wide', 'vcard wide')}</div>`;
+  } else if (C.tab === 'pumps') {
+    h = pumpsSection();
   } else if (C.tab === 'airway') {
     h = rsiSection() + '<div style="height:8px"></div>' + capSection();
   } else if (C.tab === 'rhythm') {
@@ -3661,6 +3732,14 @@ function paneClick(e) {
     }
     renderCtrl();
   }
+  else if (d.pump) {
+    const [id, a] = d.pump.split(':'), st = (C.pumps[id] || {}).st || {};
+    if (a === 'reset' && !confirm('Reset Pump ' + id + '? It switches off and clears its programme.')) return;
+    const c = { c: 'pump', id, a };
+    if (a === 'occl') { c.on = !st.occl; st.occl = c.on; }
+    if (a === 'batt') { c.on = !st.battLow; st.battLow = c.on; }
+    cmd(c); renderCtrl();
+  }
   else if (d.capshape) { C.cap.shape = d.capshape; cmd({ c: 'cap', shape: d.capshape }); renderCtrl(); }
   else if (d.capsev) { C.cap.sev = +d.capsev; cmd({ c: 'cap', sev: C.cap.sev }); renderCtrl(); }
   else if (d.capbase) { C.cap.base = Math.max(0, Math.min(5, +(C.cap.base + Number(d.capbase)).toFixed(1))); cmd({ c: 'cap', base: C.cap.base }); renderCtrl(); }
@@ -3685,8 +3764,293 @@ function paneChange(e) {
   if (t.dataset.sel === 'nibpDur') { C.nibpDur = +t.value; cmd({ c: 'nibpdur', v: C.nibpDur }); }
 }
 
+/* =====================================================================
+   SYRINGE DRIVER (keypad layout modelled on the Space-style pumps:
+   arrows, OK, C, Start/Stop, Bolus, On/Off). Joins the same session.
+   Drug library is illustrative for simulation only.
+   ===================================================================== */
+const DRUG_LIB = [
+  { name: 'ml/h only', label: 'No drug library', unit: 'ml/h', conc: 1, dp: 1, w: 3, soft: 100, hard: 200, def: 5 },
+  { name: 'Noradrenaline', label: '4 mg in 50 ml', unit: 'mcg/kg/min', conc: 80, dp: 2, w: 1, soft: 0.5, hard: 1.0, kg: true, def: 0.05 },
+  { name: 'Adrenaline', label: '4 mg in 50 ml', unit: 'mcg/kg/min', conc: 80, dp: 2, w: 1, soft: 0.3, hard: 1.0, kg: true, def: 0.05 },
+  { name: 'Propofol 1%', label: '10 mg/ml', unit: 'mg/kg/h', conc: 10, dp: 1, w: 2, soft: 4, hard: 6, kg: true, def: 1.5 },
+  { name: 'Midazolam', label: '50 mg in 50 ml', unit: 'mg/h', conc: 1, dp: 1, w: 2, soft: 10, hard: 20, def: 2 },
+  { name: 'Morphine', label: '50 mg in 50 ml', unit: 'mg/h', conc: 1, dp: 1, w: 2, soft: 5, hard: 10, def: 1 },
+  { name: 'Insulin', label: '50 units in 50 ml', unit: 'units/h', conc: 1, dp: 1, w: 2, soft: 10, hard: 20, def: 2 },
+  { name: 'Heparin', label: '25,000 units in 50 ml', unit: 'units/h', conc: 500, dp: 0, w: 4, soft: 2000, hard: 2500, def: 1000 },
+  { name: 'Furosemide', label: '250 mg in 50 ml', unit: 'mg/h', conc: 5, dp: 1, w: 2, soft: 20, hard: 40, def: 10 },
+  { name: 'Amiodarone', label: '900 mg in 50 ml', unit: 'mg/h', conc: 18, dp: 1, w: 2, soft: 50, hard: 80, def: 37.5 },
+];
+const PUMP_MAX_RATE = 200, BOLUS_RATE = 800; // ml/h
+const SYRINGES = [50, 20, 10];
+function rateFor(d, dose, kg) {
+  if (d.unit === 'mcg/kg/min') return dose * kg * 60 / d.conc;
+  if (d.unit === 'mg/kg/h') return dose * kg / d.conc;
+  return dose / d.conc; // ml/h (conc 1), mg/h, units/h
+}
+const fmtN = (v, dp) => Number(v).toFixed(dp);
+let P = null, pumpRelay = null;
+
+function newPump(code, id) {
+  return { code, id, power: false, scr: 'off', syr: 50, syrIdx: 0, menu: 0, drugIdx: 0, kg: 70, dose: 0, rate: 0,
+    infused: 0, running: false, bolus: 0, alarm: null, occl: false, battLow: false, readySince: 0, edit: null,
+    pending: null, log: [], msg: null, preAcked: false, battAcked: false };
+}
+function plog(text) { P.log.unshift({ t: Date.now(), text }); P.log.length = Math.min(P.log.length, 60); pumpSendSoon(); }
+const curDrug = () => DRUG_LIB[P.drugIdx] || DRUG_LIB[0];
+const doseText = () => { const d = curDrug(); return `${fmtN(P.dose, d.dp)} ${d.unit}`; };
+
+/* digit editor: arrows change the digit under the cursor, ◀ ▶ move it, C zeroes, OK confirms */
+function makeEdit(title, unit, value, w, dp, onOk, onBack) {
+  const s = Math.min(Number(value) || 0, Math.pow(10, w) - Math.pow(10, -dp)).toFixed(dp).replace('.', '').padStart(w + dp, '0');
+  return { title, unit, digits: s.split('').map(Number), w, dp, cursor: Math.max(0, w - 1), onOk, onBack };
+}
+const editValue = e => Number(e.digits.slice(0, e.w).join('') + (e.dp ? '.' + e.digits.slice(e.w).join('') : ''));
+
+function pumpGo(scr) { P.scr = scr; P.menu = 0; pumpSendSoon(); }
+function startProgramming() {
+  if (P.drugIdx === 0) return editDose();
+  const d = curDrug();
+  if (d.kg) P.edit = makeEdit('Patient weight', 'kg', P.kg, 3, 0, v => { if (v < 1) { P.msg = 'Enter a weight'; return; } P.kg = v; plog(`Weight entered: ${v} kg`); editDose(); }, () => pumpGo('drug'));
+  else return editDose();
+  pumpGo('edit');
+}
+function editDose(running) {
+  const d = curDrug();
+  P.edit = makeEdit(running ? 'New dose' : (P.drugIdx ? 'Dose' : 'Rate'), d.unit, P.dose || d.def, d.w, d.dp, v => checkDose(v, running),
+    () => { if (running) pumpGo('run'); else if (P.drugIdx) pumpGo('drug'); else pumpGo('mode'); });
+  pumpGo('edit');
+}
+function checkDose(v, running) {
+  const d = curDrug(), rate = rateFor(d, v, P.kg);
+  if (v <= 0) { P.msg = 'Enter a dose above zero'; return; }
+  if (v > d.hard || rate > PUMP_MAX_RATE) {
+    plog(`Hard limit blocked: ${fmtN(v, d.dp)} ${d.unit}${rate > PUMP_MAX_RATE ? ` (${fmtN(rate, 1)} ml/h)` : ''}`);
+    P.pending = { v, running, kind: 'hard', rate }; pumpGo('hard'); return;
+  }
+  if (v > d.soft) { P.pending = { v, running, kind: 'soft', rate }; pumpGo('soft'); return; }
+  commitDose(v, running);
+}
+function commitDose(v, running) {
+  const d = curDrug(); P.dose = v; P.rate = rateFor(d, v, P.kg);
+  const what = `${d.name} ${fmtN(v, d.dp)} ${d.unit} = ${fmtN(P.rate, 1)} ml/h`;
+  if (running) { plog('Rate changed: ' + what); pumpGo('run'); }
+  else { plog('Programmed: ' + what); P.readySince = Date.now(); pumpGo('ready'); }
+}
+function pumpStart() {
+  if (P.occl) { setAlarm('red', 'Occlusion: pressure too high', 'occl'); plog('Start attempted: occlusion still present'); return; }
+  if (P.syr - P.infused <= 0.05) { setAlarm('red', 'Syringe empty', 'empty'); return; }
+  P.running = true; P.alarm = P.alarm && P.alarm.kind === 'occl' ? null : P.alarm;
+  plog(`Started: ${curDrug().name} ${doseText()} (${fmtN(P.rate, 1)} ml/h)`); pumpGo('run');
+}
+function pumpPause(reason) { P.running = false; P.bolus = 0; P.readySince = Date.now(); plog(reason || 'Paused (Start/Stop)'); pumpGo('paused'); }
+function setAlarm(lvl, text, kind) {
+  if (P.alarm && P.alarm.kind === kind && !P.alarm.ack) return;
+  P.alarm = { lvl, text, kind, ack: false, t: Date.now() }; pumpNextSound = 0; plog('Alarm: ' + text); pumpSendSoon();
+}
+
+function pumpKey(k) {
+  audioOn();
+  if (P.scr === 'off') { if (k === 'power') { P.power = true; pumpGo('boot'); setTimeout(() => { if (P.scr === 'boot') { pumpGo('syringe'); plog('Pump switched on'); } }, 1600); } return; }
+  if (k === 'power') {
+    if (P.running) { P.msg = 'Stop the infusion before switching off'; return; }
+    Object.assign(P, newPump(P.code, P.id), { log: P.log, occl: P.occl, battLow: P.battLow }); plog('Pump switched off'); pumpGo('off'); return;
+  }
+  // alarms take the keys first
+  if (P.alarm && !P.alarm.ack && (k === 'ok' || k === 'c')) { P.alarm.ack = true; plog('Alarm acknowledged: ' + P.alarm.text); if (P.alarm.kind === 'pre') P.preAcked = true; if (P.alarm.kind === 'batt') P.battAcked = true; if (P.alarm.kind === 'remind') { P.alarm = null; P.readySince = Date.now(); } pumpSendSoon(); return; }
+  if (P.alarm && P.alarm.kind === 'empty' && k === 'c') { P.infused = 0; P.alarm = null; P.preAcked = false; plog('New syringe loaded'); P.readySince = Date.now(); pumpGo('ready'); return; }
+  if (P.alarm && P.alarm.kind === 'occl' && k === 'start') { if (P.occl) { P.alarm.ack = false; pumpNextSound = 0; plog('Restart attempted: occlusion still present'); return; } P.alarm = null; pumpStart(); return; }
+  const e = P.edit;
+  switch (P.scr) {
+    case 'syringe':
+      if (k === 'up' || k === 'down') { P.syrIdx = (P.syrIdx + (k === 'up' ? 1 : SYRINGES.length - 1)) % SYRINGES.length; P.syr = SYRINGES[P.syrIdx]; }
+      if (k === 'ok') { plog(`Syringe confirmed: ${P.syr} ml`); pumpGo('mode'); }
+      break;
+    case 'mode':
+      if (k === 'up' || k === 'down') P.menu = 1 - P.menu;
+      if (k === 'ok') { if (P.menu === 0) { P.menu = 0; P.scr = 'drug'; } else { P.drugIdx = 0; P.dose = 0; startProgramming(); } }
+      if (k === 'c') pumpGo('syringe');
+      break;
+    case 'drug': {
+      const n = DRUG_LIB.length - 1;
+      if (k === 'up') P.menu = (P.menu + n - 1) % n;
+      if (k === 'down') P.menu = (P.menu + 1) % n;
+      if (k === 'ok') { P.drugIdx = P.menu + 1; P.dose = 0; plog('Drug selected: ' + curDrug().name + ' ' + curDrug().label); startProgramming(); }
+      if (k === 'c') pumpGo('mode');
+      break;
+    }
+    case 'edit':
+      if (k === 'up') e.digits[e.cursor] = (e.digits[e.cursor] + 1) % 10;
+      if (k === 'down') e.digits[e.cursor] = (e.digits[e.cursor] + 9) % 10;
+      if (k === 'left') e.cursor = Math.max(0, e.cursor - 1);
+      if (k === 'right') e.cursor = Math.min(e.digits.length - 1, e.cursor + 1);
+      if (k === 'c') { if (e.digits.every(x => x === 0)) e.onBack(); else e.digits = e.digits.map(() => 0); }
+      if (k === 'ok') e.onOk(editValue(e));
+      break;
+    case 'soft':
+      if (k === 'ok') { plog(`Soft limit overridden: ${fmtN(P.pending.v, curDrug().dp)} ${curDrug().unit} (limit ${curDrug().soft})`); commitDose(P.pending.v, P.pending.running); }
+      if (k === 'c') editDose(P.pending.running);
+      break;
+    case 'hard':
+      if (k === 'ok' || k === 'c') editDose(P.pending.running);
+      break;
+    case 'ready':
+      if (k === 'start') pumpStart();
+      if (k === 'ok' || k === 'c') editDose();
+      break;
+    case 'run':
+      if (k === 'start') pumpPause();
+      if (k === 'ok') editDose(true);
+      if (k === 'bolus') { P.edit = makeEdit('Bolus volume', 'ml', 1, 2, 1, v => { if (v <= 0) { pumpGo('run'); return; } P.bolus = Math.min(v, P.syr - P.infused); plog(`Bolus given: ${fmtN(v, 1)} ml`); pumpGo('run'); }, () => pumpGo('run')); pumpGo('edit'); }
+      break;
+    case 'paused':
+      if (k === 'start') pumpStart();
+      if (k === 'ok' || k === 'c') editDose();
+      break;
+  }
+  pumpSendSoon();
+}
+
+/* faculty triggers from the phone */
+function pumpCmd(c) {
+  if (c.a === 'occl') {
+    P.occl = !!c.on; plog(c.on ? 'Faculty: occlusion started' : 'Faculty: occlusion cleared');
+    if (c.on && P.running) { pumpPause('Stopped: occlusion'); setAlarm('red', 'Occlusion: pressure too high', 'occl'); }
+  } else if (c.a === 'nearempty') { P.infused = Math.max(0, P.syr - Math.max(0.3, P.rate * 2.5 / 60)); P.preAcked = false; plog('Faculty: syringe nearly empty'); }
+  else if (c.a === 'empty') { P.infused = P.syr; plog('Faculty: syringe empty'); if (P.running) { pumpPause('Stopped: syringe empty'); setAlarm('red', 'Syringe empty', 'empty'); } }
+  else if (c.a === 'batt') { P.battLow = !!c.on; P.battAcked = false; plog(c.on ? 'Faculty: battery low' : 'Faculty: battery normal'); if (!c.on && P.alarm && P.alarm.kind === 'batt') P.alarm = null; }
+  else if (c.a === 'reset') { P = newPump(P.code, P.id); plog('Faculty: pump reset'); }
+  pumpSendSoon();
+}
+
+let pumpLast = 0, pumpNextSound = 0;
+function pumpTick() {
+  const now = performance.now(), dt = Math.min(1, (now - (pumpLast || now)) / 1000); pumpLast = now;
+  if (P.running) {
+    let ml = P.rate * dt / 3600;
+    if (P.bolus > 0) { const b = Math.min(P.bolus, BOLUS_RATE * dt / 3600); P.bolus -= b; ml += b; }
+    P.infused = Math.min(P.syr, P.infused + ml);
+    const left = P.syr - P.infused, mins = P.rate > 0 ? left / P.rate * 60 : 999;
+    if (left <= 0.001) { pumpPause('Stopped: syringe empty'); setAlarm('red', 'Syringe empty', 'empty'); }
+    else if (mins < 3 && !P.preAcked) setAlarm('yellow', 'Syringe nearly empty', 'pre');
+  }
+  if (P.battLow && !P.battAcked && P.power && !P.alarm) setAlarm('yellow', 'Battery low', 'batt');
+  if ((P.scr === 'ready' || P.scr === 'paused') && !P.alarm && Date.now() - P.readySince > 120000) setAlarm('yellow', 'Reminder: infusion not started', 'remind');
+  // sounds
+  if (P.alarm && !P.alarm.ack && Date.now() > pumpNextSound) {
+    if (P.alarm.lvl === 'red') { [0, 0.18, 0.36].forEach(t => tone(880, t, 0.13, 0.28)); pumpNextSound = Date.now() + 2000; }
+    else { [0, 0.3].forEach(t => tone(620, t, 0.18, 0.2)); pumpNextSound = Date.now() + 6000; }
+  }
+  renderPump();
+}
+
+function pumpSnapshot() {
+  const d = curDrug(), left = P.syr - P.infused;
+  return { scr: P.scr, power: P.power, running: P.running, drug: d.name, label: d.label, unit: d.unit, dp: d.dp, dose: P.dose, kg: d.kg ? P.kg : null,
+    rate: P.rate, infused: +P.infused.toFixed(2), syr: P.syr, minsLeft: P.rate > 0 && P.running ? Math.round(left / P.rate * 60) : null,
+    alarm: P.alarm ? { lvl: P.alarm.lvl, text: P.alarm.text, ack: P.alarm.ack } : null, occl: P.occl, battLow: P.battLow, log: P.log.slice(0, 40) };
+}
+let pumpSendT = null;
+function pumpSend() { if (pumpRelay) pumpRelay.send({ type: 'pump', id: P.id, st: pumpSnapshot() }); }
+function pumpSendSoon() { if (pumpSendT) return; pumpSendT = setTimeout(() => { pumpSendT = null; pumpSend(); }, 300); }
+
+function startPump(code, id) {
+  if (!id) {
+    $('#app').innerHTML = `<div class="landing"><h1>Sim infusion pump</h1><p class="mut">Session ${esc(code)}. Which pump is this screen?</p>
+      <div class="grid2" style="grid-template-columns:1fr 1fr 1fr">${['A', 'B', 'C'].map(x => `<button class="primary" style="padding:22px;font-size:22px" data-ch="${x}">Pump ${x}</button>`).join('')}</div></div>`;
+    $$('[data-ch]').forEach(b => b.onclick = () => location.search = '?pump=' + code + '&ch=' + b.dataset.ch + (LOCAL ? '&local=1' : ''));
+    return;
+  }
+  P = newPump(code, id);
+  try { const o = JSON.parse(localStorage.getItem('simlink_pump_' + code + id) || 'null'); if (o && Date.now() - o.t < 12 * 3600 * 1000) { Object.assign(P, o.p, { edit: null }); if (P.scr === 'edit' || P.scr === 'soft' || P.scr === 'hard') P.scr = P.running ? 'run' : (P.power ? 'ready' : 'off'); } } catch (_) {}
+  setInterval(() => { try { const p = { ...P, edit: null }; localStorage.setItem('simlink_pump_' + code + id, JSON.stringify({ t: Date.now(), p })); } catch (_) {} }, 2000);
+  $('#app').innerHTML = `
+  <div class="pumpwrap">
+    <div class="pump">
+      <div class="pleds"><span class="pled" id="ledG"></span><span class="pled" id="ledY"></span><span class="pled" id="ledR"></span><span class="pname">SIM PUMP ${esc(id)}</span></div>
+      <div class="pscreen" id="pscreen"></div>
+      <div class="pkeys">
+        <button class="pk" data-k="power">⏻<small>On/Off</small></button>
+        <button class="pk" data-k="bolus">Bolus</button>
+        <button class="pk green" data-k="start">▶ ■<small>Start/Stop</small></button>
+        <button class="pk" data-k="c">C</button>
+        <button class="pk" data-k="up">▲</button>
+        <button class="pk" data-k="ok">OK</button>
+        <button class="pk" data-k="left">◀</button>
+        <button class="pk" data-k="down">▼</button>
+        <button class="pk" data-k="right">▶</button>
+      </div>
+    </div>
+    <div class="pfoot">SIMULATION · not a real infusion pump · drug library is illustrative only · session ${esc(code)} · v${VERSION} <span id="pRelay"></span></div>
+  </div>`;
+  $$('.pk').forEach(b => b.onclick = () => pumpKey(b.dataset.k));
+  document.addEventListener('keydown', e => {
+    const map = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', Backspace: 'c', ' ': 'start', b: 'bolus' };
+    if (map[e.key]) { e.preventDefault(); pumpKey(map[e.key]); }
+  });
+  pumpRelay = makeRelay(code, m => {
+    if (m.type === 'batch' && Array.isArray(m.cmds)) m.cmds.filter(c => c.c === 'pump' && c.id === P.id).forEach(pumpCmd);
+  }, () => { const r = $('#pRelay'); if (r) r.innerHTML = `<span class="dot ${pumpRelay.up ? 'ok' : 'bad'}"></span>`; });
+  setInterval(pumpSend, pumpRelay.limitedRelay ? 15000 : 3000);
+  setInterval(pumpTick, 250);
+  pumpTick();
+}
+
+function renderPump() {
+  const scr = $('#pscreen'); if (!scr) return;
+  const d = curDrug(), left = P.syr - P.infused, al = P.alarm;
+  let bar = 'prog', barText = '', main = '', hint = '';
+  const editHtml = e => {
+    const ds = e.digits.map((x, i) => `${i === e.w ? '<span class="pdot">.</span>' : ''}<span class="pdig ${i === e.cursor ? 'cur' : ''}">${x}</span>`).join('');
+    return `<div class="psub">${esc(e.title)}${P.drugIdx && e.unit !== 'kg' ? ' · ' + esc(d.name) : ''}</div><div class="pedit">${ds}<span class="punit">${esc(e.unit)}</span></div>`;
+  };
+  const menu = (items, sel) => `<div class="pmenu">${items.map((t, i) => `<div class="${i === sel ? 'sel' : ''}">${t}</div>`).join('')}</div>`;
+  switch (P.scr) {
+    case 'off': scr.innerHTML = '<div class="poff">Press ⏻ to switch on</div>'; setLeds(''); return;
+    case 'boot': barText = 'Self test…'; main = '<div class="pbig" style="font-size:30px">Checking pump…</div>'; break;
+    case 'syringe': barText = 'Syringe'; main = `<div class="psub">Confirm syringe</div><div class="pbig">${P.syr} ml</div><div class="psub">Standard Luer-lock syringe</div>`; hint = '▲▼ change · OK confirm'; break;
+    case 'mode': barText = 'Programme'; main = menu(['Drug library', 'ml/h only (no drug)'], P.menu); hint = '▲▼ choose · OK select · C back'; break;
+    case 'drug': {
+      const list = DRUG_LIB.slice(1), start = Math.max(0, Math.min(P.menu - 2, list.length - 5));
+      barText = 'Drug library'; main = menu(list.slice(start, start + 5).map(x => `${esc(x.name)} <span class="pq">${esc(x.label)}</span>`), P.menu - start); hint = '▲▼ choose · OK select · C back'; break;
+    }
+    case 'edit': barText = P.running ? 'Running – change dose' : 'Programme'; bar = P.running ? 'run' : 'prog'; main = editHtml(P.edit);
+      if (P.edit.unit !== 'kg' && P.edit.unit !== 'ml') { const r = rateFor(d, editValue(P.edit), P.kg); main += `<div class="psub">= ${fmtN(r, 1)} ml/h${d.kg ? ` · ${P.kg} kg` : ''}</div>`; }
+      hint = '▲▼ digit · ◀▶ move · C clear/back · OK confirm'; break;
+    case 'soft': bar = 'yellow'; barText = 'Soft limit exceeded'; main = `<div class="psub">${esc(d.name)}</div><div class="pbig" style="font-size:42px">${fmtN(P.pending.v, d.dp)} <span class="punit">${esc(d.unit)}</span></div><div class="psub">Above the usual maximum of ${d.soft} ${esc(d.unit)}</div>`; hint = 'OK continue anyway · C change dose'; break;
+    case 'hard': bar = 'red'; barText = 'Hard limit – not allowed'; main = `<div class="psub">${esc(d.name)}</div><div class="pbig" style="font-size:42px">${fmtN(P.pending.v, d.dp)} <span class="punit">${esc(d.unit)}</span></div><div class="psub">${P.pending.rate > PUMP_MAX_RATE ? `Rate ${fmtN(P.pending.rate, 1)} ml/h is above the pump maximum` : `Maximum allowed is ${d.hard} ${esc(d.unit)}`}</div>`; hint = 'OK / C change dose'; break;
+    case 'ready': case 'paused':
+      bar = 'blue'; barText = P.scr === 'ready' ? 'Ready – press Start' : 'Standby – infusion paused';
+      main = `<div class="psub">${esc(d.name)} <span class="pq">${esc(d.label)}</span></div><div class="pbig">${P.drugIdx ? fmtN(P.dose, d.dp) : fmtN(P.rate, 1)} <span class="punit">${esc(d.unit)}</span></div><div class="psub">${P.drugIdx ? fmtN(P.rate, 1) + ' ml/h · ' : ''}${fmtN(left, 1)} ml left in ${P.syr} ml syringe</div>`;
+      hint = 'Start/Stop to run · OK change dose'; break;
+    case 'run': {
+      bar = 'run'; barText = 'Running' + (P.bolus > 0 ? ' – bolus' : '');
+      const mins = P.rate > 0 ? Math.round(left / P.rate * 60) : 0;
+      main = `<div class="psub">${esc(d.name)} <span class="pq">${esc(d.label)}</span></div><div class="pbig">${P.drugIdx ? fmtN(P.dose, d.dp) : fmtN(P.rate, 1)} <span class="punit">${esc(d.unit)}</span></div>
+        <div class="psub">${P.drugIdx ? fmtN(P.rate, 1) + ' ml/h · ' : ''}infused ${fmtN(P.infused, 1)} ml · ${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, '0')}m left</div>
+        <div class="psyr"><div style="width:${Math.max(0, left / P.syr * 100)}%"></div></div>`;
+      hint = 'Start/Stop pause · OK change dose · Bolus'; break;
+    }
+  }
+  if (al) {
+    bar = al.lvl; barText = (al.ack ? '✓ ' : '') + al.text;
+    if (al.kind === 'occl') hint = al.ack ? 'Check line, clamps and taps, then Start' : 'OK silence alarm';
+    else if (al.kind === 'empty') hint = al.ack ? 'C load a new syringe' : 'OK silence alarm';
+    else if (!al.ack) hint = 'OK acknowledge';
+  }
+  if (P.battLow) barText += ' · 🔋 low';
+  if (P.msg) { hint = P.msg; setTimeout(() => { P.msg = null; }, 2500); }
+  scr.innerHTML = `<div class="pbar ${bar} ${al && !al.ack && al.lvl === 'red' ? 'blink' : ''}">${barText}</div><div class="pmain">${main}</div><div class="phint">${esc(hint)}</div>`;
+  setLeds(al ? al.lvl : P.running ? 'green' : '');
+}
+function setLeds(c) {
+  const g = $('#ledG'), y = $('#ledY'), r = $('#ledR'); if (!g) return;
+  g.className = 'pled' + (c === 'green' ? ' g' : ''); y.className = 'pled' + (c === 'yellow' ? ' y' : ''); r.className = 'pled' + (c === 'red' ? ' r' : '');
+}
+
 /* ---------- route ---------- */
-if (params.has('m')) startMonitor(cleanCode(params.get('m')));
+if (params.has('pump') && cleanCode(params.get('pump')).length >= 4) startPump(cleanCode(params.get('pump')), ['A', 'B', 'C'].includes(params.get('ch')) ? params.get('ch') : null);
+else if (params.has('m')) startMonitor(cleanCode(params.get('m')));
 else if (params.has('c') && cleanCode(params.get('c')).length >= 4) startController(cleanCode(params.get('c')));
 else startLanding();
 </script>
